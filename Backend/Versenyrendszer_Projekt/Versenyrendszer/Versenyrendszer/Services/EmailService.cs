@@ -3,16 +3,24 @@ using System.Net;
 using System.Net.Mail;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.DataProtection;
 using Versenyrendszer.Models;
 
 namespace Versenyrendszer.Services
 {
     public class EmailService
     {
+        private const string EncryptedPrefix = "ENCv1:";
+        private static readonly HashSet<int> AllowedExternalSmtpPorts = new() { 25, 465, 587, 2525 };
+
         private readonly string _settingsPath;
         private readonly object _fileLock = new();
+        private readonly IDataProtector _protector;
+        private readonly Channel<User> _pendingEmailQueue;
 
         public sealed class EmailSettingsDto
         {
@@ -28,11 +36,65 @@ namespace Versenyrendszer.Services
                 "Az IKO versenyrendszerben megrendezett versenyekre más szervezethez (pl. Shinkyokushin) tartozó csapatok és egyesületek nem nevezhetnek.";
         }
 
-        public EmailService(IWebHostEnvironment env)
+        public EmailService(IWebHostEnvironment env, IDataProtectionProvider dataProtectionProvider)
         {
             var appDataDir = Path.Combine(env.ContentRootPath, "App_Data");
             Directory.CreateDirectory(appDataDir);
+            AuthService.TryRestrictDirectoryPermissions(appDataDir);
             _settingsPath = Path.Combine(appDataDir, "email_settings.json");
+            _protector = dataProtectionProvider.CreateProtector("TatamiMaster.EmailSettings.SmtpPassword.v1");
+
+            _pendingEmailQueue = Channel.CreateBounded<User>(new BoundedChannelOptions(128)
+            {
+                FullMode = BoundedChannelFullMode.DropWrite,
+                SingleReader = true,
+                SingleWriter = false
+            });
+
+            _ = Task.Run(ProcessPendingEmailQueueAsync);
+        }
+
+        private async Task ProcessPendingEmailQueueAsync()
+        {
+            await foreach (var user in _pendingEmailQueue.Reader.ReadAllAsync())
+            {
+                try
+                {
+                    await SendRegistrationPendingEmailAsync(user);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[EMAIL HÁTTÉRSOR FIGYELMEZTETÉS]: {ex.Message}");
+                }
+            }
+        }
+
+        public void EnqueueRegistrationPendingEmail(User user)
+        {
+            _pendingEmailQueue.Writer.TryWrite(user);
+        }
+
+        private string DecryptPasswordIfNeeded(string? raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return string.Empty;
+            if (!raw.StartsWith(EncryptedPrefix, StringComparison.Ordinal))
+            {
+                return raw;
+            }
+            try
+            {
+                return _protector.Unprotect(raw.Substring(EncryptedPrefix.Length));
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+
+        private string EncryptPassword(string? plain)
+        {
+            if (string.IsNullOrEmpty(plain)) return string.Empty;
+            return EncryptedPrefix + _protector.Protect(plain);
         }
 
         public EmailSettingsDto GetSettings(bool maskPassword = false)
@@ -44,6 +106,7 @@ namespace Versenyrendszer.Services
                 {
                     if (File.Exists(_settingsPath))
                     {
+                        AuthService.TryRestrictFilePermissions(_settingsPath);
                         var json = File.ReadAllText(_settingsPath, Encoding.UTF8);
                         settings = JsonSerializer.Deserialize<EmailSettingsDto>(json) ?? new EmailSettingsDto();
                     }
@@ -58,8 +121,10 @@ namespace Versenyrendszer.Services
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(settings.FromEmail)) settings.FromEmail = "info@tatamimaster.hu";
-            if (string.IsNullOrWhiteSpace(settings.FromName)) settings.FromName = "TatamiMaster Versenyrendszer";
+            settings.SmtpPassword = DecryptPasswordIfNeeded(settings.SmtpPassword);
+
+            if (!IsLikelyEmail(settings.FromEmail)) settings.FromEmail = "info@tatamimaster.hu";
+            settings.FromName = SanitizeHeaderText(string.IsNullOrWhiteSpace(settings.FromName) ? "TatamiMaster Versenyrendszer" : settings.FromName);
             if (string.IsNullOrWhiteSpace(settings.SmtpHost)) settings.SmtpHost = "127.0.0.1";
             if (settings.SmtpPort <= 0) settings.SmtpPort = 25;
             if (string.IsNullOrWhiteSpace(settings.DefaultRejectionReason))
@@ -78,14 +143,48 @@ namespace Versenyrendszer.Services
 
         public EmailSettingsDto SaveSettings(EmailSettingsDto incoming)
         {
+            var (_, _, saved) = TrySaveSettings(incoming);
+            return saved ?? GetSettings(maskPassword: true);
+        }
+
+        public (bool Ok, string Error, EmailSettingsDto? Saved) TrySaveSettings(EmailSettingsDto incoming)
+        {
             var current = GetSettings(maskPassword: false);
-            current.FromEmail = string.IsNullOrWhiteSpace(incoming.FromEmail) ? "info@tatamimaster.hu" : incoming.FromEmail.Trim();
-            current.FromName = string.IsNullOrWhiteSpace(incoming.FromName) ? "TatamiMaster Versenyrendszer" : incoming.FromName.Trim();
-            current.ReplyToEmail = (incoming.ReplyToEmail ?? string.Empty).Trim();
-            current.SmtpHost = string.IsNullOrWhiteSpace(incoming.SmtpHost) ? "127.0.0.1" : incoming.SmtpHost.Trim();
-            current.SmtpPort = incoming.SmtpPort > 0 ? incoming.SmtpPort : 25;
+            var candidateFrom = string.IsNullOrWhiteSpace(incoming.FromEmail) ? "info@tatamimaster.hu" : incoming.FromEmail.Trim();
+            if (!IsLikelyEmail(candidateFrom))
+            {
+                return (false, "A feladó e-mail cím (FromEmail) formátuma érvénytelen!", null);
+            }
+
+            var candidateReplyTo = (incoming.ReplyToEmail ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(candidateReplyTo) && !IsLikelyEmail(candidateReplyTo))
+            {
+                return (false, "A válasz e-mail cím (ReplyToEmail) formátuma érvénytelen!", null);
+            }
+
+            var candidateHost = string.IsNullOrWhiteSpace(incoming.SmtpHost) ? "127.0.0.1" : SanitizeHeaderText(incoming.SmtpHost.Trim());
+            int candidatePort = incoming.SmtpPort > 0 ? incoming.SmtpPort : 25;
+
+            bool isLocalDirect = IsLocalOrDirectHost(candidateHost);
+            if (!isLocalDirect)
+            {
+                if (!AllowedExternalSmtpPorts.Contains(candidatePort))
+                {
+                    return (false, "Külső SMTP szervernél csak szabványos levelező port (25, 465, 587, 2525) adható meg!", null);
+                }
+                if (IsPrivateOrLoopbackHostLiteral(candidateHost))
+                {
+                    return (false, "Külső SMTP kiszolgálóként belső hálózati IP-cím nem adható meg!", null);
+                }
+            }
+
+            current.FromEmail = candidateFrom;
+            current.FromName = SanitizeHeaderText(string.IsNullOrWhiteSpace(incoming.FromName) ? "TatamiMaster Versenyrendszer" : incoming.FromName.Trim());
+            current.ReplyToEmail = candidateReplyTo;
+            current.SmtpHost = candidateHost;
+            current.SmtpPort = candidatePort;
             current.UseSsl = incoming.UseSsl;
-            current.SmtpUsername = (incoming.SmtpUsername ?? string.Empty).Trim();
+            current.SmtpUsername = SanitizeHeaderText((incoming.SmtpUsername ?? string.Empty).Trim());
 
             if (incoming.SmtpPassword != null && incoming.SmtpPassword != "********")
             {
@@ -97,22 +196,95 @@ namespace Versenyrendszer.Services
                 current.DefaultRejectionReason = incoming.DefaultRejectionReason.Trim();
             }
 
+            var persisted = new EmailSettingsDto
+            {
+                FromEmail = current.FromEmail,
+                FromName = current.FromName,
+                ReplyToEmail = current.ReplyToEmail,
+                SmtpHost = current.SmtpHost,
+                SmtpPort = current.SmtpPort,
+                UseSsl = current.UseSsl,
+                SmtpUsername = current.SmtpUsername,
+                SmtpPassword = EncryptPassword(current.SmtpPassword),
+                DefaultRejectionReason = current.DefaultRejectionReason
+            };
+
             lock (_fileLock)
             {
-                var json = JsonSerializer.Serialize(current, new JsonSerializerOptions { WriteIndented = true });
+                var json = JsonSerializer.Serialize(persisted, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(_settingsPath, json, Encoding.UTF8);
+                AuthService.TryRestrictFilePermissions(_settingsPath);
             }
 
-            return GetSettings(maskPassword: true);
+            return (true, string.Empty, GetSettings(maskPassword: true));
+        }
+
+        private static bool IsLocalOrDirectHost(string host) =>
+            string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(host, "DIRECT", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsPrivateOrLoopbackAddress(IPAddress ip)
+        {
+            if (IPAddress.IsLoopback(ip)) return true;
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return true;
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                var b = ip.GetAddressBytes();
+                if (b[0] == 0 || b[0] == 10 || b[0] == 127) return true;
+                if (b[0] == 169 && b[1] == 254) return true;
+                if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+                if (b[0] == 192 && b[1] == 168) return true;
+            }
+            return false;
+        }
+
+        private static bool IsPrivateOrLoopbackHostLiteral(string host)
+        {
+            return IPAddress.TryParse(host, out var ip) && IsPrivateOrLoopbackAddress(ip);
+        }
+
+        public static string SanitizeHeaderText(string? value)
+        {
+            if (string.IsNullOrEmpty(value)) return string.Empty;
+            var sb = new StringBuilder(value.Length);
+            foreach (var ch in value)
+            {
+                if (!char.IsControl(ch))
+                {
+                    sb.Append(ch);
+                }
+            }
+            return sb.ToString().Trim();
         }
 
         public static bool IsLikelyEmail(string? text)
         {
-            if (string.IsNullOrWhiteSpace(text)) return false;
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 254) return false;
             var t = text.Trim();
+
+            // Szigorú CRLF, vezérlőkarakter, szóköz és MIME fejléc-elválasztó tiltás
+            foreach (var c in t)
+            {
+                if (char.IsControl(c) || char.IsWhiteSpace(c) || c == '<' || c == '>' || c == '"' || c == '\'' || c == ';' || c == ',')
+                {
+                    return false;
+                }
+            }
+
             var at = t.IndexOf('@');
-            var dot = t.LastIndexOf('.');
-            return at > 0 && dot > at + 1 && dot < t.Length - 1 && !t.Contains(' ');
+            if (at <= 0 || at != t.LastIndexOf('@') || at >= t.Length - 3) return false;
+
+            var domain = t.Substring(at + 1);
+            var dot = domain.LastIndexOf('.');
+            if (dot <= 0 || dot >= domain.Length - 1 || domain.StartsWith('.') || domain.Contains("..")) return false;
+
+            if (!MailAddress.TryCreate(t, out var parsed) || !string.Equals(parsed.Address, t, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            return true;
         }
 
         public static string ResolveRecipientEmail(User user)
@@ -293,47 +465,56 @@ namespace Versenyrendszer.Services
 
         private async Task<(bool Sent, string Message)> SendEmailInternalAsync(string toEmail, string subject, string htmlBody)
         {
-            var settings = GetSettings(maskPassword: false);
-            bool isLocalOrDirect = string.Equals(settings.SmtpHost, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-                                   string.Equals(settings.SmtpHost, "localhost", StringComparison.OrdinalIgnoreCase) ||
-                                   string.Equals(settings.SmtpHost, "DIRECT", StringComparison.OrdinalIgnoreCase);
+            if (!IsLikelyEmail(toEmail))
+            {
+                return (false, "Érvénytelen címzett e-mail cím.");
+            }
 
-            // 1. Ha nincs külső hitelesített SMTP megadva (alapértelmezett VPS mód: info@tatamimaster.hu),
-            // közvetlenül a címzett domain MX szerverének (Direct-to-MX, EHLO mail.tatamimaster.hu + STARTTLS) kézbesítjük a VPS-ről (80.249.163.58, SPF=PASS)!
+            var cleanTo = toEmail.Trim();
+            var cleanSubject = SanitizeHeaderText(subject);
+            var settings = GetSettings(maskPassword: false);
+            bool isLocalOrDirect = IsLocalOrDirectHost(settings.SmtpHost);
+
             if (isLocalOrDirect && string.IsNullOrWhiteSpace(settings.SmtpUsername))
             {
-                var directRes = await TrySendDirectToMxAsync(settings, toEmail, subject, htmlBody);
-                if (directRes.Sent)
-                {
-                    return directRes;
-                }
-
-                // Ha a helyi /usr/sbin/sendmail elérhető, másodlagos útvonalként megpróbáljuk
+                // 1. Elsődlegesen a helyi Postfix (/usr/sbin/sendmail explicit címzettel, -t nélkül!) kézbesít biztonságosan
                 if (File.Exists("/usr/sbin/sendmail"))
                 {
-                    var sendmailRes = await TrySendViaLocalSendmailAsync(settings, toEmail, subject, htmlBody);
+                    var sendmailRes = await TrySendViaLocalSendmailAsync(settings, cleanTo, cleanSubject, htmlBody);
                     if (sendmailRes.Sent)
                     {
                         return sendmailRes;
                     }
                 }
 
-                return directRes;
+                // 2. Másodlagos útvonal: Direct-to-MX valódi X.509 tanúsítvány-ellenőrzéssel
+                return await TrySendDirectToMxAsync(settings, cleanTo, cleanSubject, htmlBody);
             }
 
-            // 2. Külső hitelesített SMTP szerver használata (ha az Admin megadott egyedi SMTP kiszolgálót/jelszót)
+            // 3. Külső hitelesített SMTP szerver SSRF-védelemmel (privát/loopback IP-k és nem-SMTP portok kizárása)
             try
             {
+                if (!AllowedExternalSmtpPorts.Contains(settings.SmtpPort))
+                {
+                    return (false, "Nem engedélyezett külső SMTP port.");
+                }
+
+                var resolvedIps = await Dns.GetHostAddressesAsync(settings.SmtpHost);
+                if (resolvedIps.Length == 0 || resolvedIps.Any(IsPrivateOrLoopbackAddress))
+                {
+                    return (false, "Külső SMTP kiszolgáló nem mutathat belső hálózati címre.");
+                }
+
                 using var message = new MailMessage();
                 message.From = new MailAddress(settings.FromEmail, settings.FromName, Encoding.UTF8);
-                message.To.Add(new MailAddress(toEmail));
+                message.To.Add(new MailAddress(cleanTo));
 
                 if (IsLikelyEmail(settings.ReplyToEmail))
                 {
                     message.ReplyToList.Add(new MailAddress(settings.ReplyToEmail.Trim()));
                 }
 
-                message.Subject = subject;
+                message.Subject = cleanSubject;
                 message.SubjectEncoding = Encoding.UTF8;
                 message.HeadersEncoding = Encoding.UTF8;
                 message.Body = htmlBody;
@@ -355,26 +536,33 @@ namespace Versenyrendszer.Services
 
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(9));
                 await client.SendMailAsync(message, cts.Token);
-                Console.WriteLine($"[EMAIL ELKÜLDVE - SMTP]: {settings.FromEmail} -> {toEmail} ({subject})");
-                return (true, $"E-mail sikeresen elküldve a(z) {toEmail} címre ({settings.FromEmail} feladóval).");
+                Console.WriteLine($"[EMAIL ELKÜLDVE - SMTP]: {settings.FromEmail} -> {cleanTo} ({cleanSubject})");
+                return (true, "E-mail sikeresen elküldve.");
             }
             catch (Exception ex)
             {
                 var detail = ex.InnerException != null ? $"{ex.Message} ({ex.InnerException.Message})" : ex.Message;
-                Console.WriteLine($"[EMAIL KÜLDÉSI FIGYELMEZTETÉS - {toEmail}]: {detail}");
-                return (false, $"Az e-mail küldés nem sikerült ({settings.SmtpHost}:{settings.SmtpPort}): {detail}");
+                Console.WriteLine($"[EMAIL KÜLDÉSI FIGYELMEZTETÉS - {cleanTo}]: {detail}");
+                return (false, "Az e-mail küldés nem sikerült.");
             }
         }
 
         private static string BuildMimeMessage(EmailSettingsDto settings, string toEmail, string subject, string htmlBody)
         {
-            var subjectB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(subject));
-            var fromNameB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(settings.FromName));
+            if (!IsLikelyEmail(toEmail) || !IsLikelyEmail(settings.FromEmail))
+            {
+                throw new ArgumentException("Érvénytelen e-mail fejléc-cím.");
+            }
+
+            var cleanSubject = SanitizeHeaderText(subject);
+            var cleanFromName = SanitizeHeaderText(settings.FromName);
+            var subjectB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(cleanSubject));
+            var fromNameB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(cleanFromName));
             var bodyB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(htmlBody), Base64FormattingOptions.InsertLineBreaks);
 
             var mime = new StringBuilder();
-            mime.Append($"From: =?UTF-8?B?{fromNameB64}?= <{settings.FromEmail}>\r\n");
-            mime.Append($"To: <{toEmail}>\r\n");
+            mime.Append($"From: =?UTF-8?B?{fromNameB64}?= <{settings.FromEmail.Trim()}>\r\n");
+            mime.Append($"To: <{toEmail.Trim()}>\r\n");
             if (IsLikelyEmail(settings.ReplyToEmail))
             {
                 mime.Append($"Reply-To: <{settings.ReplyToEmail.Trim()}>\r\n");
@@ -397,12 +585,12 @@ namespace Versenyrendszer.Services
             string subject,
             string htmlBody)
         {
-            var atIdx = toEmail.LastIndexOf('@');
-            if (atIdx <= 0 || atIdx >= toEmail.Length - 1)
+            if (!IsLikelyEmail(toEmail))
             {
                 return (false, "Érvénytelen címzett e-mail cím.");
             }
 
+            var atIdx = toEmail.LastIndexOf('@');
             var recipientDomain = toEmail.Substring(atIdx + 1).Trim();
             var mxHosts = await ResolveMxHostsAsync(recipientDomain);
             if (mxHosts.Count == 0)
@@ -418,12 +606,12 @@ namespace Versenyrendszer.Services
                 try
                 {
                     var ipv4List = (await Dns.GetHostAddressesAsync(mxHost))
-                        .Where(ip => ip.AddressFamily == AddressFamily.InterNetwork)
+                        .Where(ip => ip.AddressFamily == AddressFamily.InterNetwork && !IsPrivateOrLoopbackAddress(ip))
                         .ToArray();
 
                     if (ipv4List.Length == 0)
                     {
-                        lastErr = $"Nincs IPv4 cím a(z) {mxHost} MX szerverhez.";
+                        lastErr = $"Nincs nyilvános IPv4 cím a(z) {mxHost} MX szerverhez.";
                         continue;
                     }
 
@@ -438,7 +626,7 @@ namespace Versenyrendszer.Services
                     var greeting = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (greeting.Code != 220)
                     {
-                        lastErr = $"{mxHost} greeting hiba: {greeting.FullText}";
+                        lastErr = $"{mxHost} greeting hiba.";
                         continue;
                     }
 
@@ -446,46 +634,48 @@ namespace Versenyrendszer.Services
                     var ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (ehlo.Code != 250)
                     {
-                        await writer.WriteLineAsync("HELO mail.tatamimaster.hu");
-                        ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
-                        if (ehlo.Code != 250)
-                        {
-                            lastErr = $"{mxHost} EHLO hiba: {ehlo.FullText}";
-                            continue;
-                        }
+                        lastErr = $"{mxHost} EHLO hiba.";
+                        continue;
                     }
 
-                    if (ehlo.FullText.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
+                    // STARTTLS kötelező érvényes rendszer-tanúsítvány ellenőrzéssel
+                    if (!ehlo.FullText.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
                     {
-                        await writer.WriteLineAsync("STARTTLS");
-                        var tlsResp = await ReadSmtpResponseAsync(reader, cts.Token);
-                        if (tlsResp.Code == 220)
-                        {
-                            var sslStream = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false, (_, _, _, _) => true);
-                            await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-                            {
-                                TargetHost = mxHost
-                            }, cts.Token);
+                        lastErr = $"{mxHost} nem támogatja a titkosított STARTTLS kapcsolatot.";
+                        continue;
+                    }
 
-                            activeStream = sslStream;
-                            reader = new StreamReader(activeStream, Encoding.ASCII, false, 1024, leaveOpen: true);
-                            writer = new StreamWriter(activeStream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+                    await writer.WriteLineAsync("STARTTLS");
+                    var tlsResp = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (tlsResp.Code != 220)
+                    {
+                        lastErr = $"{mxHost} STARTTLS elutasítva.";
+                        continue;
+                    }
 
-                            await writer.WriteLineAsync("EHLO mail.tatamimaster.hu");
-                            ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
-                            if (ehlo.Code != 250)
-                            {
-                                lastErr = $"{mxHost} TLS EHLO hiba: {ehlo.FullText}";
-                                continue;
-                            }
-                        }
+                    var sslStream = new SslStream(tcp.GetStream(), leaveInnerStreamOpen: false);
+                    await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = mxHost
+                    }, cts.Token);
+
+                    activeStream = sslStream;
+                    reader = new StreamReader(activeStream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                    writer = new StreamWriter(activeStream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+
+                    await writer.WriteLineAsync("EHLO mail.tatamimaster.hu");
+                    ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (ehlo.Code != 250)
+                    {
+                        lastErr = $"{mxHost} TLS EHLO hiba.";
+                        continue;
                     }
 
                     await writer.WriteLineAsync($"MAIL FROM:<{settings.FromEmail}>");
                     var mailFrom = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (mailFrom.Code != 250)
                     {
-                        lastErr = $"{mxHost} MAIL FROM hiba: {mailFrom.FullText}";
+                        lastErr = $"{mxHost} MAIL FROM hiba.";
                         continue;
                     }
 
@@ -493,7 +683,7 @@ namespace Versenyrendszer.Services
                     var rcptTo = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (rcptTo.Code != 250 && rcptTo.Code != 251)
                     {
-                        lastErr = $"{mxHost} RCPT TO hiba: {rcptTo.FullText}";
+                        lastErr = $"{mxHost} RCPT TO hiba.";
                         continue;
                     }
 
@@ -501,7 +691,7 @@ namespace Versenyrendszer.Services
                     var dataResp = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (dataResp.Code != 354)
                     {
-                        lastErr = $"{mxHost} DATA hiba: {dataResp.FullText}";
+                        lastErr = $"{mxHost} DATA hiba.";
                         continue;
                     }
 
@@ -510,13 +700,13 @@ namespace Versenyrendszer.Services
                     var queuedResp = await ReadSmtpResponseAsync(reader, cts.Token);
                     if (queuedResp.Code != 250)
                     {
-                        lastErr = $"{mxHost} üzenet-elfogadási hiba: {queuedResp.FullText}";
+                        lastErr = $"{mxHost} üzenet-elfogadási hiba.";
                         continue;
                     }
 
                     try { await writer.WriteLineAsync("QUIT"); } catch { }
                     Console.WriteLine($"[EMAIL ELKÜLDVE - DIRECT MX ({mxHost})]: {settings.FromEmail} -> {toEmail} ({subject})");
-                    return (true, $"E-mail sikeresen kézbesítve a(z) {toEmail} címre ({settings.FromEmail} feladóval, MX: {mxHost}).");
+                    return (true, "E-mail sikeresen kézbesítve.");
                 }
                 catch (Exception ex)
                 {
@@ -525,14 +715,15 @@ namespace Versenyrendszer.Services
             }
 
             Console.WriteLine($"[DIRECT MX KÜLDÉSI FIGYELMEZTETÉS - {toEmail}]: {lastErr}");
-            return (false, $"E-mail küldés nem sikerült: {lastErr}");
+            return (false, "Az e-mail küldés nem sikerült.");
         }
 
         private static async Task<(int Code, string FullText)> ReadSmtpResponseAsync(StreamReader reader, CancellationToken ct)
         {
             var sb = new StringBuilder();
             int code = 0;
-            while (true)
+            int lines = 0;
+            while (lines++ < 64)
             {
                 var line = await reader.ReadLineAsync(ct);
                 if (line == null) break;
@@ -556,19 +747,37 @@ namespace Versenyrendszer.Services
         public static async Task<List<string>> ResolveMxHostsAsync(string domain)
         {
             var results = new List<(int Preference, string Host)>();
-            var dnsServers = new[] { "1.1.1.1", "8.8.8.8" };
+            var dnsServers = new[] { IPAddress.Parse("1.1.1.1"), IPAddress.Parse("8.8.8.8") };
 
             foreach (var dnsIp in dnsServers)
             {
                 try
                 {
-                    var query = BuildDnsMxQuery(domain);
+                    Span<byte> txBytes = stackalloc byte[2];
+                    RandomNumberGenerator.Fill(txBytes);
+                    ushort expectedTxId = (ushort)((txBytes[0] << 8) | txBytes[1]);
+
+                    var query = BuildDnsMxQuery(domain, expectedTxId);
+                    var expectedEndpoint = new IPEndPoint(dnsIp, 53);
+
                     using var udp = new UdpClient();
                     using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                    await udp.SendAsync(query, new IPEndPoint(IPAddress.Parse(dnsIp), 53), cts.Token);
+                    await udp.SendAsync(query, expectedEndpoint, cts.Token);
                     var recv = await udp.ReceiveAsync(cts.Token);
+
+                    if (!recv.RemoteEndPoint.Address.Equals(dnsIp) || recv.RemoteEndPoint.Port != 53)
+                    {
+                        continue;
+                    }
+
                     var buf = recv.Buffer;
                     if (buf.Length < 12) continue;
+
+                    ushort respTxId = (ushort)((buf[0] << 8) | buf[1]);
+                    if (respTxId != expectedTxId) continue;
+
+                    // QR bit ellenőrzése (válasz üzenetnek kell lennie)
+                    if ((buf[2] & 0x80) == 0) continue;
 
                     int qdCount = (buf[4] << 8) | buf[5];
                     int anCount = (buf[6] << 8) | buf[7];
@@ -617,11 +826,18 @@ namespace Versenyrendszer.Services
                 .ToList();
         }
 
-        private static byte[] BuildDnsMxQuery(string domain)
+        private static byte[] BuildDnsMxQuery(string domain, ushort txId)
         {
             var ms = new MemoryStream();
-            // Header (12 bytes): ID=0x1A2B, Flags=0x0100 (RD), QDCOUNT=1
-            ms.Write(new byte[] { 0x1A, 0x2B, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+            ms.Write(new byte[]
+            {
+                (byte)(txId >> 8), (byte)(txId & 0xFF),
+                0x01, 0x00,
+                0x00, 0x01,
+                0x00, 0x00,
+                0x00, 0x00,
+                0x00, 0x00
+            });
             var labels = domain.Trim().TrimEnd('.').Split('.', StringSplitOptions.RemoveEmptyEntries);
             foreach (var label in labels)
             {
@@ -630,7 +846,6 @@ namespace Versenyrendszer.Services
                 ms.Write(bytes, 0, bytes.Length);
             }
             ms.WriteByte(0x00);
-            // QTYPE = 15 (MX), QCLASS = 1 (IN)
             ms.Write(new byte[] { 0x00, 0x0F, 0x00, 0x01 });
             return ms.ToArray();
         }
@@ -681,6 +896,11 @@ namespace Versenyrendszer.Services
         {
             try
             {
+                if (!IsLikelyEmail(toEmail) || !IsLikelyEmail(settings.FromEmail))
+                {
+                    return (false, "Érvénytelen e-mail cím.");
+                }
+
                 var mime = BuildMimeMessage(settings, toEmail, subject, htmlBody);
 
                 var psi = new ProcessStartInfo
@@ -691,10 +911,13 @@ namespace Versenyrendszer.Services
                     RedirectStandardError = true,
                     CreateNoWindow = true
                 };
-                psi.ArgumentList.Add("-t");
+                // NINCS -t kapcsoló! A címzettet explicit pozicionális argumentumként (-- után) adjuk át,
+                // így a MIME fejlécekből soha nem olvasható ki injektált címzett.
                 psi.ArgumentList.Add("-i");
                 psi.ArgumentList.Add("-f");
-                psi.ArgumentList.Add(settings.FromEmail);
+                psi.ArgumentList.Add(settings.FromEmail.Trim());
+                psi.ArgumentList.Add("--");
+                psi.ArgumentList.Add(toEmail.Trim());
 
                 using var proc = Process.Start(psi);
                 if (proc == null)
@@ -710,14 +933,15 @@ namespace Versenyrendszer.Services
                 if (proc.ExitCode == 0)
                 {
                     Console.WriteLine($"[EMAIL ELKÜLDVE - POSTFIX SENDMAIL]: {settings.FromEmail} -> {toEmail} ({subject})");
-                    return (true, $"E-mail sikeresen elküldve a(z) {toEmail} címre ({settings.FromEmail} feladóval).");
+                    return (true, "E-mail sikeresen elküldve.");
                 }
 
-                return (false, $"Sendmail hiba ({proc.ExitCode})");
+                return (false, "Helyi kézbesítési hiba.");
             }
             catch (Exception ex)
             {
-                return (false, ex.Message);
+                Console.WriteLine($"[SENDMAIL HIBA]: {ex.Message}");
+                return (false, "Helyi kézbesítési hiba.");
             }
         }
     }

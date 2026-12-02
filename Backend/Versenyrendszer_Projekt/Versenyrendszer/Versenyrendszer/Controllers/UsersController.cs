@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Versenyrendszer.Models;
 using Versenyrendszer.Services;
@@ -7,8 +8,11 @@ namespace Versenyrendszer.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [RequestSizeLimit(262_144)]
     public class UsersController : ControllerBase
     {
+        private static readonly HttpClient SharedHttpClient = new() { Timeout = TimeSpan.FromSeconds(5) };
+
         private readonly AppDbContext _context;
         private readonly AuthService _auth;
         private readonly EmailService _emailService;
@@ -17,6 +21,26 @@ namespace Versenyrendszer.Controllers
         {
             public string? Username { get; set; }
             public string? Password { get; set; }
+            public string? CaptchaToken { get; set; }
+            public string? Honeypot { get; set; }
+        }
+
+        public sealed class UserUpsertDto
+        {
+            public int Id { get; set; }
+            public string? Username { get; set; }
+            public string? Password { get; set; }
+            public string? Role { get; set; }
+            public string? ApprovalStatus { get; set; }
+            public string? Email { get; set; }
+            public string? FullName { get; set; }
+            public string? Club { get; set; }
+            public string? Branchief { get; set; }
+            public string? Phone { get; set; }
+            public string? Country { get; set; }
+            public string? Degree { get; set; }
+            public string? IkoMembership { get; set; }
+            public string? RejectionReason { get; set; }
             public string? CaptchaToken { get; set; }
             public string? Honeypot { get; set; }
         }
@@ -36,6 +60,36 @@ namespace Versenyrendszer.Controllers
             _context = context;
             _auth = auth;
             _emailService = emailService;
+        }
+
+        private static async Task<bool> VerifyExternalHCaptchaIfConfiguredAsync(string? captchaToken, string remoteIp)
+        {
+            var secret = Environment.GetEnvironmentVariable("TATAMI_HCAPTCHA_SECRET");
+            if (string.IsNullOrWhiteSpace(secret))
+            {
+                return true;
+            }
+            if (string.IsNullOrWhiteSpace(captchaToken) || captchaToken.Length > 4096)
+            {
+                return false;
+            }
+            try
+            {
+                using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["secret"] = secret,
+                    ["response"] = captchaToken,
+                    ["remoteip"] = remoteIp
+                });
+                using var resp = await SharedHttpClient.PostAsync("https://api.hcaptcha.com/siteverify", content);
+                if (!resp.IsSuccessStatusCode) return false;
+                var json = await resp.Content.ReadFromJsonAsync<Dictionary<string, object>>();
+                return json != null && json.TryGetValue("success", out var s) && string.Equals(s?.ToString(), "True", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         [HttpGet]
@@ -73,13 +127,19 @@ namespace Versenyrendszer.Controllers
                 return BadRequest(new { error = "Add meg a felhasználónevet és a jelszót!" });
             }
 
+            if (dto.Username.Length > 255 || dto.Password.Length > AuthService.MaxPasswordLength)
+            {
+                return BadRequest(new { error = "Érvénytelen bejelentkezési adathossz!" });
+            }
+
             if (!string.IsNullOrWhiteSpace(dto.Honeypot))
             {
                 return BadRequest(new { error = "Automatizált kérés észlelve." });
             }
 
+            var uname = dto.Username.Trim();
             var ip = AuthService.GetClientIp(HttpContext);
-            if (_auth.IsLockedOut(ip, out int waitSec))
+            if (_auth.IsLockedOut(ip, uname, out int waitSec))
             {
                 return StatusCode(StatusCodes.Status429TooManyRequests, new
                 {
@@ -87,19 +147,24 @@ namespace Versenyrendszer.Controllers
                 });
             }
 
-            var uname = dto.Username.Trim();
-            var candidates = await _context.Users.ToListAsync();
-            var user = candidates.FirstOrDefault(u =>
-                string.Equals(u.Username?.Trim(), uname, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(u.Email) && string.Equals(u.Email.Trim(), uname, StringComparison.OrdinalIgnoreCase)));
+            if (!await VerifyExternalHCaptchaIfConfiguredAsync(dto.CaptchaToken, ip))
+            {
+                _auth.RecordFailure(ip, uname);
+                return BadRequest(new { error = "Érvénytelen CAPTCHA ellenőrzés!" });
+            }
+
+            var unameLower = uname.ToLower();
+            var user = await _context.Users.FirstOrDefaultAsync(u =>
+                u.Username.ToLower() == unameLower ||
+                (u.Email != string.Empty && u.Email.ToLower() == unameLower));
 
             if (user == null || !AuthService.VerifyPassword(dto.Password, user.Password, out bool needsRehash))
             {
-                _auth.RecordFailure(ip);
+                _auth.RecordFailure(ip, uname);
                 return Unauthorized(new { error = "Hibás felhasználónév vagy jelszó!" });
             }
 
-            _auth.ResetFailures(ip);
+            _auth.ResetFailures(ip, uname);
             var normalizedRole = AuthService.NormalizeRole(user.Role);
             var approvalStatus = AuthService.NormalizeApprovalStatus(user.ApprovalStatus);
 
@@ -137,7 +202,7 @@ namespace Versenyrendszer.Controllers
                 });
             }
 
-            var token = _auth.CreateToken(user.Id, user.Username, normalizedRole);
+            var token = _auth.CreateToken(user);
             var displayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName;
             return Ok(new
             {
@@ -155,68 +220,108 @@ namespace Versenyrendszer.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> PostUser([FromBody] User user)
+        public async Task<IActionResult> PostUser([FromBody] UserUpsertDto? user)
         {
             return await RegisterOrCreateUserInternal(user);
         }
 
         [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] User user)
+        public async Task<IActionResult> Register([FromBody] UserUpsertDto? user)
         {
             return await RegisterOrCreateUserInternal(user);
         }
 
-        private async Task<IActionResult> RegisterOrCreateUserInternal(User? user)
+        private async Task<IActionResult> RegisterOrCreateUserInternal(UserUpsertDto? user)
         {
             if (user == null || string.IsNullOrWhiteSpace(user.Username))
             {
                 return BadRequest(new { error = "A felhasználónév / e-mail cím megadása kötelező!" });
             }
 
-            var callerToken = AuthService.ExtractTokenFromRequest(Request);
-            var caller = _auth.ValidateToken(callerToken);
+            if (!string.IsNullOrWhiteSpace(user.Honeypot))
+            {
+                return BadRequest(new { error = "Automatizált kérés észlelve." });
+            }
+
+            var caller = await _auth.ValidateRequestAsync(HttpContext, _context);
             bool isAdminCaller = caller.Valid && caller.Role == "ADMIN";
+            var ip = AuthService.GetClientIp(HttpContext);
 
             if (!isAdminCaller)
             {
-                if (string.IsNullOrEmpty(user.Password) || user.Password.Length < 8 ||
+                if (!_auth.TryAcquireRegistrationSlot(ip, out int retrySec))
+                {
+                    return StatusCode(StatusCodes.Status429TooManyRequests, new
+                    {
+                        error = $"Túl sok regisztrációs kérés érkezett erről az IP címről! Kérlek próbáld újra {retrySec} másodperc múlva."
+                    });
+                }
+
+                if (!await VerifyExternalHCaptchaIfConfiguredAsync(user.CaptchaToken, ip))
+                {
+                    return BadRequest(new { error = "Érvénytelen CAPTCHA ellenőrzés!" });
+                }
+
+                if (string.IsNullOrEmpty(user.Password) ||
+                    user.Password.Length < 8 ||
+                    user.Password.Length > AuthService.MaxPasswordLength ||
                     !user.Password.Any(char.IsDigit) ||
                     !user.Password.Any(char.IsLetter) ||
                     !user.Password.Any(c => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c)))
                 {
                     return BadRequest(new
                     {
-                        error = "A jelszónak legalább 8 karakter hosszúnak kell lennie, és tartalmaznia kell betűt, számot, valamint legalább 1 speciális karaktert!"
+                        error = "A jelszónak 8 és 128 karakter között kell lennie, és tartalmaznia kell betűt, számot, valamint legalább 1 speciális karaktert!"
                     });
                 }
+
+                if (string.IsNullOrWhiteSpace(user.Club))
+                {
+                    return BadRequest(new { error = "A klub / egyesület nevének megadása kötelező!" });
+                }
             }
-            else if (string.IsNullOrEmpty(user.Password) || user.Password.Length < 4)
+            else if (string.IsNullOrEmpty(user.Password) || user.Password.Length < 4 || user.Password.Length > AuthService.MaxPasswordLength)
             {
-                return BadRequest(new { error = "A jelszónak legalább 4 karakter hosszúnak kell lennie!" });
+                return BadRequest(new { error = "A jelszónak 4 és 128 karakter között kell lennie!" });
             }
 
             var cleanUsername = user.Username.Trim();
             var cleanEmail = string.IsNullOrWhiteSpace(user.Email) ? cleanUsername : user.Email.Trim();
 
-            var exists = await _context.Users
-                .AsNoTracking()
-                .ToListAsync();
-
-            var existingAccount = exists.FirstOrDefault(u =>
-                string.Equals(u.Username?.Trim(), cleanUsername, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(u.Username?.Trim(), cleanEmail, StringComparison.OrdinalIgnoreCase) ||
-                (!string.IsNullOrWhiteSpace(u.Email) &&
-                 (string.Equals(u.Email.Trim(), cleanEmail, StringComparison.OrdinalIgnoreCase) ||
-                  string.Equals(u.Email.Trim(), cleanUsername, StringComparison.OrdinalIgnoreCase))));
-
-            if (existingAccount != null)
+            if (cleanUsername.Length > 255 || cleanEmail.Length > 255)
             {
-                var existStatus = AuthService.NormalizeApprovalStatus(existingAccount.ApprovalStatus);
-                if (existStatus == "PENDING")
-                {
-                    return Conflict(new { error = "Ezzel a felhasználónévvel vagy e-mail címmel már beérkezett egy regisztráció, amely jelenleg elbírálás alatt áll!" });
-                }
+                return BadRequest(new { error = "A felhasználónév vagy e-mail cím túl hosszú!" });
+            }
+
+            // A főrendszergazda név nem regisztrálható újra
+            if (AuthService.IsSuperAdmin(cleanUsername) || AuthService.IsSuperAdmin(cleanEmail))
+            {
                 return Conflict(new { error = "Ezzel a felhasználónévvel vagy e-mail címmel már létezik fiók!" });
+            }
+
+            // Ha e-mail cím formátumú (vagy nem admin regisztrál), szigorú RFC / CRLF ellenőrzés
+            if (!isAdminCaller && !EmailService.IsLikelyEmail(cleanEmail))
+            {
+                return BadRequest(new { error = "Adj meg egy érvényes e-mail címet!" });
+            }
+            if (!string.IsNullOrWhiteSpace(user.Email) && !EmailService.IsLikelyEmail(cleanEmail))
+            {
+                return BadRequest(new { error = "Az e-mail cím formátuma érvénytelen!" });
+            }
+
+            var uLower = cleanUsername.ToLower();
+            var eLower = cleanEmail.ToLower();
+            bool duplicateExists = await _context.Users
+                .AsNoTracking()
+                .AnyAsync(u =>
+                    u.Username.ToLower() == uLower ||
+                    u.Username.ToLower() == eLower ||
+                    (u.Email != string.Empty && (u.Email.ToLower() == eLower || u.Email.ToLower() == uLower)));
+
+            if (duplicateExists)
+            {
+                // Egységes hibaüzenet fiókállapot-kiszivárgás (PENDING enumeráció) nélkül
+                return Conflict(new { error = "Ezzel a felhasználónévvel vagy e-mail címmel már szerepel fiók vagy kérelem a rendszerben!" });
             }
 
             var assignedRole = isAdminCaller
@@ -227,6 +332,12 @@ namespace Versenyrendszer.Controllers
                 ? (string.IsNullOrWhiteSpace(user.ApprovalStatus) ? "APPROVED" : AuthService.NormalizeApprovalStatus(user.ApprovalStatus))
                 : "PENDING";
 
+            var cleanClub = (user.Club ?? string.Empty).Trim();
+            if (assignedRole == "COACH" && string.IsNullOrWhiteSpace(cleanClub))
+            {
+                cleanClub = cleanUsername;
+            }
+
             var entity = new User
             {
                 Username = cleanUsername,
@@ -234,13 +345,13 @@ namespace Versenyrendszer.Controllers
                 Role = assignedRole,
                 ApprovalStatus = assignedStatus,
                 Email = cleanEmail,
-                FullName = (user.FullName ?? string.Empty).Trim(),
-                Club = (user.Club ?? string.Empty).Trim(),
-                Branchief = (user.Branchief ?? string.Empty).Trim(),
-                Phone = (user.Phone ?? string.Empty).Trim(),
-                Country = (user.Country ?? string.Empty).Trim(),
-                Degree = (user.Degree ?? string.Empty).Trim(),
-                IkoMembership = (user.IkoMembership ?? string.Empty).Trim(),
+                FullName = Truncate((user.FullName ?? string.Empty).Trim(), 255),
+                Club = Truncate(cleanClub, 255),
+                Branchief = Truncate((user.Branchief ?? string.Empty).Trim(), 255),
+                Phone = Truncate((user.Phone ?? string.Empty).Trim(), 64),
+                Country = Truncate((user.Country ?? string.Empty).Trim(), 128),
+                Degree = Truncate((user.Degree ?? string.Empty).Trim(), 64),
+                IkoMembership = Truncate((user.IkoMembership ?? string.Empty).Trim(), 128),
                 RejectionReason = string.Empty,
                 RegisteredAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm")
             };
@@ -252,7 +363,8 @@ namespace Versenyrendszer.Controllers
 
             if (assignedStatus == "PENDING")
             {
-                var emailRes = await _emailService.SendRegistrationPendingEmailAsync(entity);
+                // Háttérben (nem-blokkoló sorban) küldjük ki a regisztrációs visszaigazolást, és nem szivárogtatunk ki belső SMTP hibaüzenetet!
+                _emailService.EnqueueRegistrationPendingEmail(entity);
                 return Ok(new
                 {
                     id = entity.Id,
@@ -262,13 +374,12 @@ namespace Versenyrendszer.Controllers
                     club = entity.Club,
                     role = entity.Role,
                     approvalStatus = "PENDING",
-                    emailSent = emailRes.Sent,
-                    emailMessage = emailRes.Message,
+                    emailSent = true,
                     message = "Köszönjük a regisztrációdat! A regisztrációd jelenleg szervezői elbírálás alatt áll. Automatikus visszaigazoló e-mailt küldtünk, és az elbírálás eredményéről is e-mailben értesítünk."
                 });
             }
 
-            var token = _auth.CreateToken(entity.Id, entity.Username, entity.Role);
+            var token = _auth.CreateToken(entity);
             return Ok(new
             {
                 id = entity.Id,
@@ -295,7 +406,7 @@ namespace Versenyrendszer.Controllers
                 username = existing.Username,
                 approvalStatus = existing.ApprovalStatus,
                 emailSent = emailRes.Sent,
-                emailMessage = emailRes.Message
+                emailMessage = emailRes.Sent ? "E-mail sikeresen elküldve." : "Az e-mail kézbesítése nem sikerült. Részletek a szervernaplóban."
             });
         }
 
@@ -318,7 +429,7 @@ namespace Versenyrendszer.Controllers
                 club = existing.Club,
                 approvalStatus = existing.ApprovalStatus,
                 emailSent = emailRes.Sent,
-                emailMessage = emailRes.Message
+                emailMessage = emailRes.Sent ? "Jóváhagyó e-mail sikeresen elküldve." : "A jóváhagyás mentve, de az értesítő e-mail kézbesítése nem sikerült."
             });
         }
 
@@ -327,9 +438,13 @@ namespace Versenyrendszer.Controllers
         {
             var existing = await _context.Users.FindAsync(id);
             if (existing == null) return NotFound(new { error = "A felhasználó nem található!" });
+            if (AuthService.IsSuperAdmin(existing.Username))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "A KoloMarki főrendszergazda fiók nem utasítható el!" });
+            }
 
             var defaultReason = _emailService.GetSettings(maskPassword: true).DefaultRejectionReason;
-            var reason = string.IsNullOrWhiteSpace(dto?.Reason) ? defaultReason : dto!.Reason!.Trim();
+            var reason = string.IsNullOrWhiteSpace(dto?.Reason) ? defaultReason : Truncate(dto!.Reason!.Trim(), 512);
 
             existing.ApprovalStatus = "REJECTED";
             existing.RejectionReason = reason;
@@ -345,7 +460,7 @@ namespace Versenyrendszer.Controllers
                 approvalStatus = existing.ApprovalStatus,
                 rejectionReason = existing.RejectionReason,
                 emailSent = emailRes.Sent,
-                emailMessage = emailRes.Message
+                emailMessage = emailRes.Sent ? "Elutasító e-mail sikeresen elküldve." : "Az elutasítás mentve, de az értesítő e-mail kézbesítése nem sikerült."
             });
         }
 
@@ -359,7 +474,8 @@ namespace Versenyrendszer.Controllers
         public IActionResult PutEmailSettings([FromBody] EmailService.EmailSettingsDto? dto)
         {
             if (dto == null) return BadRequest(new { error = "Hiányzó e-mail beállítások." });
-            var saved = _emailService.SaveSettings(dto);
+            var (ok, err, saved) = _emailService.TrySaveSettings(dto);
+            if (!ok) return BadRequest(new { error = err });
             return Ok(saved);
         }
 
@@ -375,47 +491,104 @@ namespace Versenyrendszer.Controllers
             return Ok(new
             {
                 sent = res.Sent,
-                message = res.Message
+                message = res.Sent
+                    ? $"Teszt e-mail sikeresen elküldve a(z) {dto.ToEmail.Trim()} címre."
+                    : "A teszt e-mail küldése sikertelen volt. Ellenőrizd az SMTP beállításokat és a szervernaplót."
             });
         }
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutUser(int id, [FromBody] User user)
+        public async Task<IActionResult> PutUser(int id, [FromBody] UserUpsertDto? user)
         {
-            if (id != user.Id) return BadRequest();
+            if (user == null || id != user.Id) return BadRequest();
             var existing = await _context.Users.FindAsync(id);
             if (existing == null) return NotFound();
 
-            var caller = _auth.ValidateToken(AuthService.ExtractTokenFromRequest(Request));
-            if (AuthService.IsSuperAdmin(existing.Username) && !AuthService.IsSuperAdmin(caller.Username))
+            var caller = await _auth.ValidateRequestAsync(HttpContext, _context);
+            bool callerIsSuperAdmin = caller.Valid && caller.Role == "ADMIN" && AuthService.IsSuperAdmin(caller.Username);
+
+            // Másodlagos ADMIN sem a meglévő KoloMarki fiókot nem szerkesztheti, sem más fiókot nem nevezhet át KoloMarki-ra!
+            var targetUsername = string.IsNullOrWhiteSpace(user.Username) ? existing.Username : user.Username.Trim();
+            var targetEmail = string.IsNullOrWhiteSpace(user.Email) ? existing.Email : user.Email.Trim();
+
+            if ((AuthService.IsSuperAdmin(existing.Username) ||
+                 AuthService.IsSuperAdmin(targetUsername) ||
+                 AuthService.IsSuperAdmin(targetEmail)) && !callerIsSuperAdmin)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { error = "A KoloMarki főrendszergazda fiókot más felhasználó nem módosíthatja!" });
+                return StatusCode(StatusCodes.Status403Forbidden, new { error = "A KoloMarki főrendszergazda fiókot és nevet kizárólag a főrendszergazda módosíthatja!" });
             }
 
-            if (!string.IsNullOrWhiteSpace(user.Username))
+            if (targetUsername.Length > 255 || targetEmail.Length > 255)
             {
-                existing.Username = user.Username.Trim();
+                return BadRequest(new { error = "A felhasználónév vagy e-mail cím túl hosszú!" });
             }
+
+            if (!string.IsNullOrWhiteSpace(targetEmail) && targetEmail.Contains('@') && !EmailService.IsLikelyEmail(targetEmail))
+            {
+                return BadRequest(new { error = "Az e-mail cím formátuma érvénytelen!" });
+            }
+
+            // Kis- és nagybetű-független egyediség biztosítása a Username és Email mezőkre
+            var uLower = targetUsername.ToLower();
+            var eLower = targetEmail.ToLower();
+            bool conflict = await _context.Users
+                .AsNoTracking()
+                .AnyAsync(u => u.Id != id && (
+                    u.Username.ToLower() == uLower ||
+                    (eLower != string.Empty && (u.Username.ToLower() == eLower || (u.Email != string.Empty && u.Email.ToLower() == eLower))) ||
+                    (u.Email != string.Empty && u.Email.ToLower() == uLower)));
+
+            if (conflict)
+            {
+                return Conflict(new { error = "Ezzel a felhasználónévvel vagy e-mail címmel már létezik másik felhasználó!" });
+            }
+
+            // A KoloMarki fiók nem nevezhető át másra és nem fokozható le ADMIN/APPROVED státuszból
+            if (AuthService.IsSuperAdmin(existing.Username))
+            {
+                existing.Username = "KoloMarki";
+                existing.Role = "ADMIN";
+                existing.ApprovalStatus = "APPROVED";
+            }
+            else
+            {
+                existing.Username = targetUsername;
+                if (!string.IsNullOrWhiteSpace(user.Role))
+                {
+                    existing.Role = AuthService.NormalizeRole(user.Role);
+                }
+                if (!string.IsNullOrWhiteSpace(user.ApprovalStatus))
+                {
+                    existing.ApprovalStatus = AuthService.NormalizeApprovalStatus(user.ApprovalStatus);
+                }
+            }
+
             if (!string.IsNullOrWhiteSpace(user.Password))
             {
-                existing.Password = AuthService.IsPasswordHashed(user.Password)
-                    ? user.Password
-                    : AuthService.HashPassword(user.Password);
+                if (IsPasswordOversized(user.Password))
+                {
+                    return BadRequest(new { error = $"A jelszó legfeljebb {AuthService.MaxPasswordLength} karakter lehet!" });
+                }
+                if (AuthService.IsPasswordHashed(user.Password))
+                {
+                    return BadRequest(new { error = "Közvetlen jelszóhash megadása nem engedélyezett; adj meg új nyílt szövegű jelszót!" });
+                }
+                if (user.Password.Length < 4)
+                {
+                    return BadRequest(new { error = "A jelszónak legalább 4 karakter hosszúnak kell lennie!" });
+                }
+                existing.Password = AuthService.HashPassword(user.Password);
             }
-            existing.Role = AuthService.NormalizeRole(user.Role);
-            if (!string.IsNullOrWhiteSpace(user.ApprovalStatus))
-            {
-                existing.ApprovalStatus = AuthService.NormalizeApprovalStatus(user.ApprovalStatus);
-            }
-            if (!string.IsNullOrWhiteSpace(user.Email)) existing.Email = user.Email.Trim();
-            if (!string.IsNullOrWhiteSpace(user.FullName)) existing.FullName = user.FullName.Trim();
-            if (!string.IsNullOrWhiteSpace(user.Club)) existing.Club = user.Club.Trim();
-            if (!string.IsNullOrWhiteSpace(user.Branchief)) existing.Branchief = user.Branchief.Trim();
-            if (!string.IsNullOrWhiteSpace(user.Phone)) existing.Phone = user.Phone.Trim();
-            if (!string.IsNullOrWhiteSpace(user.Country)) existing.Country = user.Country.Trim();
-            if (!string.IsNullOrWhiteSpace(user.Degree)) existing.Degree = user.Degree.Trim();
-            if (!string.IsNullOrWhiteSpace(user.IkoMembership)) existing.IkoMembership = user.IkoMembership.Trim();
-            if (user.RejectionReason != null) existing.RejectionReason = user.RejectionReason.Trim();
+
+            if (!string.IsNullOrWhiteSpace(user.Email)) existing.Email = targetEmail;
+            if (user.FullName != null && !string.IsNullOrWhiteSpace(user.FullName)) existing.FullName = Truncate(user.FullName.Trim(), 255);
+            if (user.Club != null && !string.IsNullOrWhiteSpace(user.Club)) existing.Club = Truncate(user.Club.Trim(), 255);
+            if (user.Branchief != null && !string.IsNullOrWhiteSpace(user.Branchief)) existing.Branchief = Truncate(user.Branchief.Trim(), 255);
+            if (user.Phone != null && !string.IsNullOrWhiteSpace(user.Phone)) existing.Phone = Truncate(user.Phone.Trim(), 64);
+            if (user.Country != null && !string.IsNullOrWhiteSpace(user.Country)) existing.Country = Truncate(user.Country.Trim(), 128);
+            if (user.Degree != null && !string.IsNullOrWhiteSpace(user.Degree)) existing.Degree = Truncate(user.Degree.Trim(), 64);
+            if (user.IkoMembership != null && !string.IsNullOrWhiteSpace(user.IkoMembership)) existing.IkoMembership = Truncate(user.IkoMembership.Trim(), 128);
+            if (user.RejectionReason != null) existing.RejectionReason = Truncate(user.RejectionReason.Trim(), 512);
 
             await _context.SaveChangesAsync();
             return NoContent();
@@ -434,5 +607,10 @@ namespace Versenyrendszer.Controllers
             await _context.SaveChangesAsync();
             return NoContent();
         }
+
+        private static bool IsPasswordOversized(string pwd) => pwd.Length > AuthService.MaxPasswordLength;
+
+        private static string Truncate(string value, int maxLen) =>
+            value.Length <= maxLen ? value : value.Substring(0, maxLen);
     }
 }

@@ -1,12 +1,13 @@
 using System.Net;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Versenyrendszer.Hubs;
-using Versenyrendszer.Models; // Ha esetleg máshogy nevezted a mappát/projektet, ezt a szót írd át!
+using Versenyrendszer.Models;
 using Versenyrendszer.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// --- INNEN INDUL AZ ADATBÁZIS BEÁLLÍTÁS ---
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 ServerVersion serverVersion;
 try
@@ -15,25 +16,39 @@ try
 }
 catch
 {
-    // Ha az adatbázis (shobu_verseny_db) még nem létezik az első induláskor, alapértelmezett MariaDB/MySQL verzióval indulunk,
-    // hogy a lenti db.Database.Migrate() automatikusan létre tudja hozni magát az adatbázist és a táblákat is!
     serverVersion = new MariaDbServerVersion(new Version(10, 4, 32));
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseMySql(connectionString, serverVersion));
-// --- ITT A VÉGE AZ ADATBÁZIS BEÁLLÍTÁSNAK ---
 
-// Add services to the container.
+var dpKeysDir = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "dp_keys");
+Directory.CreateDirectory(dpKeysDir);
+AuthService.TryRestrictDirectoryPermissions(dpKeysDir);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysDir))
+    .SetApplicationName("TatamiMasterVersenyrendszer");
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+    options.KnownProxies.Add(IPAddress.Loopback);
+    options.KnownProxies.Add(IPAddress.IPv6Loopback);
+});
+
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<LiveArenaStateService>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddSingleton<EmailService>();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
-static bool IsAllowedCorsOrigin(string? origin)
+bool isDevEnv = builder.Environment.IsDevelopment();
+
+bool IsAllowedCorsOrigin(string? origin)
 {
     if (string.IsNullOrWhiteSpace(origin) || !Uri.TryCreate(origin, UriKind.Absolute, out var uri))
     {
@@ -42,8 +57,18 @@ static bool IsAllowedCorsOrigin(string? origin)
 
     var host = uri.Host;
     if (string.Equals(host, "tatamimaster.hu", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(host, "www.tatamimaster.hu", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(host, "www.tatamimaster.hu", StringComparison.OrdinalIgnoreCase))
+    {
+        // Éles domainen kizárólag titkosított HTTPS eredet engedélyezett
+        return string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+    }
+
+    if (!isDevEnv)
+    {
+        return false;
+    }
+
+    if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase))
     {
@@ -73,8 +98,6 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-// Automatikus adatbázis- és táblalétrehozás (EF Core Migrations) + alapadatok feltöltése induláskor,
-// így új szerveren (pl. Szerverem.hu) külön SQL importálás vagy Update-Database parancs nélkül is azonnal felépül minden!
 using (var scope = app.Services.CreateScope())
 {
     try
@@ -82,7 +105,7 @@ using (var scope = app.Services.CreateScope())
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
 
-        await AuthService.EnsureDefaultUsersAndHashesAsync(db);
+        await AuthService.EnsureDefaultUsersAndHashesAsync(db, app.Environment.IsDevelopment());
 
         if (!db.Tournaments.Any())
         {
@@ -112,16 +135,14 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-// CORS engedélyezése legelsőként, hogy minden válaszra (SSE stream, SignalR, OPTIONS preflight, hibakódok) rákerüljön
+app.UseForwardedHeaders();
 app.UseCors("AllowAll");
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-// Globális hibakezelő: megakadályozza a szerver leállását adatbázis/konverziós hiba esetén
 app.Use(async (context, next) =>
 {
     try
@@ -130,7 +151,6 @@ app.Use(async (context, next) =>
     }
     catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
     {
-        // Kliens oldali kapcsolatbontás (pl. élő SSE stream bezárása)
     }
     catch (Exception ex)
     {
@@ -138,46 +158,71 @@ app.Use(async (context, next) =>
         if (!context.Response.HasStarted)
         {
             context.Response.StatusCode = 500;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsJsonAsync(new
+            context.Response.ContentType = "application/json; charset=utf-8";
+            if (app.Environment.IsDevelopment())
             {
-                error = "Szerveroldali adatbázis- vagy feldolgozási hiba történt.",
-                details = ex.Message
-            });
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    error = "Szerveroldali adatbázis- vagy feldolgozási hiba történt.",
+                    details = ex.Message
+                });
+            }
+            else
+            {
+                await context.Response.WriteAsJsonAsync(new
+                {
+                    error = "Szerveroldali feldolgozási hiba történt."
+                });
+            }
         }
     }
 });
 
 app.Use(async (context, next) =>
 {
-    // 1. Biztonsági HTTP Fejlécek (Clickjacking, MIME-sniffing és XSS ellen)
+    // 1. Biztonsági HTTP fejlécek
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
-    context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
     context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
     context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     context.Response.Headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+    context.Response.Headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'self'";
+    if (context.Request.IsHttps)
+    {
+        context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains";
+    }
 
-    // 2. Szerveroldali API hitelesítés és szerepkör-védelem
+    // 2. Szerveroldali API hitelesítés (élő DB visszavonás-ellenőrzéssel) és Fail-Closed szerepkör-védelem
     var method = context.Request.Method.ToUpperInvariant();
     var path = (context.Request.Path.Value ?? string.Empty).TrimEnd('/');
 
     if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) && method != "OPTIONS")
     {
         var authService = context.RequestServices.GetRequiredService<AuthService>();
-        var caller = authService.ValidateToken(AuthService.ExtractTokenFromRequest(context.Request));
+        var db = context.RequestServices.GetRequiredService<AppDbContext>();
+        var caller = await authService.ValidateRequestAsync(context, db);
 
-        bool isUsersRead = string.Equals(method, "GET", StringComparison.Ordinal) &&
-                           (path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase) ||
-                            path.StartsWith("/api/Users/", StringComparison.OrdinalIgnoreCase));
+        bool isPublicRead = string.Equals(method, "GET", StringComparison.Ordinal) &&
+                            (path.Equals("/api/Tournaments", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Tournaments/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/Categories", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Categories/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/Tatamis", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Tatamis/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/Competitors", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Competitors/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/Registrations", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Registrations/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/Matches", StringComparison.OrdinalIgnoreCase) ||
+                             path.StartsWith("/api/Matches/", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/LiveArena/snapshot", StringComparison.OrdinalIgnoreCase) ||
+                             path.Equals("/api/LiveArena/stream", StringComparison.OrdinalIgnoreCase));
 
         bool isPublicAuthWrite = string.Equals(method, "POST", StringComparison.Ordinal) &&
                                  (path.Equals("/api/Users/login", StringComparison.OrdinalIgnoreCase) ||
                                   path.Equals("/api/Users/register", StringComparison.OrdinalIgnoreCase) ||
                                   path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase));
 
-        bool isProtectedWrite = (method == "POST" || method == "PUT" || method == "DELETE") && !isPublicAuthWrite;
-
-        if (isUsersRead || isProtectedWrite)
+        if (!isPublicRead && !isPublicAuthWrite)
         {
             if (!caller.Valid)
             {
@@ -191,21 +236,32 @@ app.Use(async (context, next) =>
                 path.Equals("/api/Tournaments/reset-seed", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("/api/Tournaments/reset-empty", StringComparison.OrdinalIgnoreCase);
 
-            bool isAdminEndpoint = isUsersRead ||
-                                   path.StartsWith("/api/Tournaments", StringComparison.OrdinalIgnoreCase) ||
-                                   path.StartsWith("/api/Categories", StringComparison.OrdinalIgnoreCase) ||
-                                   path.StartsWith("/api/Tatamis", StringComparison.OrdinalIgnoreCase) ||
-                                   path.StartsWith("/api/Users", StringComparison.OrdinalIgnoreCase);
+            bool isAdminEndpoint =
+                path.Equals("/api/Tournaments", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Tournaments/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/Categories", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Categories/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/Tatamis", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Tatamis/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Users/", StringComparison.OrdinalIgnoreCase);
 
-            bool isJudgeOrAdminEndpoint = path.StartsWith("/api/Matches", StringComparison.OrdinalIgnoreCase) ||
-                                          path.StartsWith("/api/LiveArena/tatami", StringComparison.OrdinalIgnoreCase);
+            bool isJudgeOrAdminEndpoint =
+                path.Equals("/api/Matches", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Matches/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/LiveArena/tatami", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/LiveArena/network-info", StringComparison.OrdinalIgnoreCase);
 
-            bool isCoachOrHigherEndpoint = path.StartsWith("/api/Competitors", StringComparison.OrdinalIgnoreCase) ||
-                                           path.StartsWith("/api/Registrations", StringComparison.OrdinalIgnoreCase) ||
-                                           path.StartsWith("/api/LiveArena/shared", StringComparison.OrdinalIgnoreCase) ||
-                                           path.StartsWith("/api/LiveArena/notify", StringComparison.OrdinalIgnoreCase);
+            bool isCoachOrHigherEndpoint =
+                path.Equals("/api/Competitors", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Competitors/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/Registrations", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/Registrations/", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/LiveArena/shared", StringComparison.OrdinalIgnoreCase) ||
+                path.Equals("/api/LiveArena/notify", StringComparison.OrdinalIgnoreCase);
 
-            bool allowed = true;
+            // Fail-closed alapérték: minden fel nem sorolt /api/* útvonal alapból tiltott!
+            bool allowed = false;
             if (isSuperAdminResetEndpoint)
             {
                 allowed = caller.Role == "ADMIN" && AuthService.IsSuperAdmin(caller.Username);
@@ -275,8 +331,6 @@ app.Use(async (context, next) =>
     }
 });
 
-// Helyi Wi-Fi / LAN (pl. 192.168.x.x:5008) kéréseket nem irányítunk át önaláírt localhost HTTPS-re,
-// így a telefonok és okos TV-k tanúsítványhiba nélkül csatlakoznak a csarnokban!
 app.UseWhen(
     ctx => app.Environment.IsDevelopment() &&
            (string.Equals(ctx.Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||

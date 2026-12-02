@@ -42,9 +42,9 @@ CREATE TABLE `felhasznalok` (
 --
 
 INSERT INTO `felhasznalok` (`id`, `felhasznalonev`, `jelszo`, `szerepkor`, `klub`, `nev`) VALUES
-(1, 'KoloMarki', '1234', 'admin', 'admin', 'Admin'),
-(2, 'A tatami', 'A-tatami', 'judge', '-', 'A_Tatami'),
-(3, 'Balint.Tornai', '1234', 'coach', 'Vácrátóti HSE', 'Vácrátóti HSE');
+(1, 'KoloMarki', '<SET_VIA_BOOTSTRAP_ENV_OR_ADMIN>', 'admin', 'admin', 'Admin'),
+(2, 'A tatami', '<SET_VIA_BOOTSTRAP_ENV_OR_ADMIN>', 'judge', '-', 'A_Tatami'),
+(3, 'Balint.Tornai', '<SET_VIA_BOOTSTRAP_ENV_OR_ADMIN>', 'coach', 'Vácrátóti HSE', 'Vácrátóti HSE');
 
 -- --------------------------------------------------------
 
