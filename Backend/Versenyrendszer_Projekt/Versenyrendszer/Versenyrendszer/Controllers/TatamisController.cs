@@ -6,6 +6,7 @@ namespace Versenyrendszer.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [RequestSizeLimit(262_144)]
     public class TatamisController : ControllerBase
     {
         private readonly AppDbContext _context;

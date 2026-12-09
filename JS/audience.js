@@ -152,13 +152,24 @@ function ellenorizEdzoiMod() {
             }
             if (headerSub) headerSub.innerText = 'EDZŐI NEVEZÉS & ÉLŐ KÖVETÉS';
 
+            const isCoachOnly = (r === 'COACH' || r === 'EDZO');
             const klubInput = document.getElementById('coachUjKlub');
-            if (klubInput && user.club && !klubInput.value) {
-                klubInput.value = user.club;
+            if (klubInput && user.club) {
+                if (isCoachOnly) {
+                    klubInput.value = user.club;
+                    klubInput.readOnly = true;
+                } else if (!klubInput.value) {
+                    klubInput.value = user.club;
+                }
             }
             const sablonKlubInput = document.getElementById('coachSablonKlubNev');
-            if (sablonKlubInput && user.club && !sablonKlubInput.value) {
-                sablonKlubInput.value = user.club;
+            if (sablonKlubInput && user.club) {
+                if (isCoachOnly) {
+                    sablonKlubInput.value = user.club;
+                    sablonKlubInput.readOnly = true;
+                } else if (!sablonKlubInput.value) {
+                    sablonKlubInput.value = user.club;
+                }
             }
             const teamInput = document.getElementById('teamKataCsapatNev');
             if (teamInput && user.club && !teamInput.value) {
@@ -291,12 +302,14 @@ function frissitAudienceVersenyBar() {
 
         const mellekletek = TatamiMaster.lekerVersenyMellekletek();
         const extra = mellekletek[aktVerseny.name] || {};
-        const safeNameAttr = (aktVerseny.name || '').replace(/'/g, "");
+        const safePlakat = TatamiMaster.sanitizeMediaUrl(extra.plakat);
+        const safeKiiras = TatamiMaster.sanitizeMediaUrl(extra.kiiras, true);
+        const safeNameAttr = TatamiMaster.escapeHtml((aktVerseny.name || '').replace(/['"\\]/g, ''));
 
         if (plakatBox) {
-            if (extra.plakat) {
+            if (safePlakat) {
                 plakatBox.style.display = 'block';
-                plakatBox.innerHTML = `<img src="${extra.plakat}" alt="Plakát" onclick="mutatAudiencePlakatNagyban('${safeNameAttr}')" style="width:54px;height:74px;object-fit:cover;border-radius:6px;border:1px solid #CFC9BC;cursor:pointer;" title="Kattints a versenyplakát nagyításához">`;
+                plakatBox.innerHTML = `<img src="${safePlakat}" alt="Plakát" onclick="mutatAudiencePlakatNagyban('${safeNameAttr}')" style="width:54px;height:74px;object-fit:cover;border-radius:6px;border:1px solid #CFC9BC;cursor:pointer;" title="Kattints a versenyplakát nagyításához">`;
             } else {
                 plakatBox.style.display = 'none';
                 plakatBox.innerHTML = '';
@@ -304,10 +317,10 @@ function frissitAudienceVersenyBar() {
         }
 
         if (metaEl) {
-            const kiirasGomb = extra.kiiras
-                ? `<a href="${extra.kiiras}" download="${extra.kiirasNev || 'Versenykiiras.pdf'}" class="btn btn-outline" style="padding:3px 9px;font-size:0.76rem;">${TatamiMaster.icon('file', 13)} Versenykiírás letöltése</a>`
+            const kiirasGomb = safeKiiras
+                ? `<a href="${safeKiiras}" download="${TatamiMaster.escapeHtml(extra.kiirasNev || 'Versenykiiras.pdf')}" class="btn btn-outline" style="padding:3px 9px;font-size:0.76rem;">${TatamiMaster.icon('file', 13)} Versenykiírás letöltése</a>`
                 : '';
-            const plakatGomb = extra.plakat
+            const plakatGomb = safePlakat
                 ? `<button type="button" class="btn btn-outline" style="padding:3px 9px;font-size:0.76rem;" onclick="mutatAudiencePlakatNagyban('${safeNameAttr}')">${TatamiMaster.icon('image', 13)} Plakát megtekintése</button>`
                 : '';
 
@@ -348,12 +361,13 @@ async function audienceValtsVersenyt(versenyId) {
 
 function mutatAudiencePlakatNagyban(versenyNev) {
     const extra = TatamiMaster.lekerVersenyMellekletek()[versenyNev];
-    if (!extra || !extra.plakat) return;
+    const safePlakat = extra ? TatamiMaster.sanitizeMediaUrl(extra.plakat) : '';
+    if (!safePlakat) return;
 
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(24,24,27,0.86);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;';
     modal.innerHTML = `
-        <img src="${extra.plakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
+        <img src="${safePlakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
         <button class="btn btn-outline" style="margin-top:15px;padding:10px 24px;" onclick="this.parentElement.remove()">${TatamiMaster.icon('x', 16)} Bezárás</button>
     `;
     document.body.appendChild(modal);
@@ -1113,7 +1127,7 @@ function rajzolTatamiKartyak() {
                 if (liveErvenyes && liveAdat.mode === 'KATA') {
                     const sc = liveAdat.kataScores || ['-', '-', '-', '-', '-'];
                     html += `<div style="margin-top:10px;background:#FAF8F5;border:1px solid #E4E0D7;border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                        <span style="font-size:0.8rem;color:#52525B;font-weight:700;">Élő bírói pontok: ${sc.map((p, idx) => `B${idx + 1}:${p || '-'}`).join(' | ')}</span>
+                        <span style="font-size:0.8rem;color:#52525B;font-weight:700;">Élő bírói pontok: ${sc.map((p, idx) => `B${idx + 1}:${TatamiMaster.escapeHtml(String(p || '-'))}`).join(' | ')}</span>
                         <strong style="font-size:1.18rem;color:#18181B;">Össz: ${TatamiMaster.escapeHtml(liveAdat.kataTotal || '0.0')}</strong>
                     </div>`;
                 }
@@ -1126,7 +1140,7 @@ function rajzolTatamiKartyak() {
                     html += `<div style="margin-top:12px;background:#18181B;color:#FAF8F5;border-radius:9px;padding:10px 14px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;text-align:center;">
                         <div style="text-align:left;">
                             <div style="font-size:0.72rem;color:#FCA5A5;font-weight:800;">AKA</div>
-                            <div style="font-size:1.55rem;font-weight:900;line-height:1;">${liveAdat.akaScore ?? 0}</div>
+                            <div style="font-size:1.55rem;font-weight:900;line-height:1;">${TatamiMaster.escapeHtml(String(liveAdat.akaScore ?? 0))}</div>
                             <div style="font-size:0.72rem;color:#A1A1AA;">Bünt.: ${formazRovidBuntetes(liveAdat.akaPenalties)}</div>
                         </div>
                         <div style="background:#27272A;border:1.5px solid #52525B;border-radius:8px;padding:6px 12px;">
@@ -1135,7 +1149,7 @@ function rajzolTatamiKartyak() {
                         </div>
                         <div style="text-align:right;">
                             <div style="font-size:0.72rem;color:#E4E0D7;font-weight:800;">SHIRO</div>
-                            <div style="font-size:1.55rem;font-weight:900;line-height:1;">${liveAdat.shiroScore ?? 0}</div>
+                            <div style="font-size:1.55rem;font-weight:900;line-height:1;">${TatamiMaster.escapeHtml(String(liveAdat.shiroScore ?? 0))}</div>
                             <div style="font-size:0.72rem;color:#A1A1AA;">Bünt.: ${formazRovidBuntetes(liveAdat.shiroPenalties)}</div>
                         </div>
                     </div>`;

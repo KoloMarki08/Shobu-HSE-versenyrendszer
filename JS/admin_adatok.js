@@ -362,7 +362,9 @@ function versenyekAdminBetoltese() {
         const statuszSzoveg = TatamiMaster.escapeHtml(v.status || 'ÉLŐ / NYITVA');
         const isLezart = statuszSzoveg.toUpperCase().includes('LEZÁR');
         const extra = mellekletek[v.name] || {};
-        const safeNameAttr = (v.name || '').replace(/'/g, "");
+        const safePlakat = TatamiMaster.sanitizeMediaUrl(extra.plakat);
+        const safeKiiras = TatamiMaster.sanitizeMediaUrl(extra.kiiras, true);
+        const safeNameAttr = TatamiMaster.escapeHtml((v.name || '').replace(/['"\\]/g, ''));
         const stat = szamolAdottVersenyStat(v.id);
         const vBeallitas = TatamiMaster.lekerVersenyBeallitas(v.id);
         const hataridoInfoHtml = vBeallitas.registrationDeadline
@@ -370,12 +372,12 @@ function versenyekAdminBetoltese() {
             : '';
         const korSzabalyInfoHtml = `<div style="font-size:0.72rem;color:#52525B;margin-top:1px;">${vBeallitas.ageRule === 'EUROPEAN' ? 'Európai szabály (szül. év)' : 'Japán szabály (versenynapi kor)'}</div>`;
 
-        const plakatGomb = extra.plakat
+        const plakatGomb = safePlakat
             ? `<button class="btn btn-outline" style="padding:4px 9px;font-size:0.78rem;" onclick="mutatAdminPlakatNagyban('${safeNameAttr}')">${TatamiMaster.icon('image', 13)} Plakát</button>`
             : `<span style="color:#A1A1AA;font-size:0.8rem;">Nincs plakát</span>`;
 
-        const kiirasGomb = extra.kiiras
-            ? `<a href="${extra.kiiras}" download="${extra.kiirasNev || 'Versenykiiras.pdf'}" class="btn btn-outline" style="padding:4px 9px;font-size:0.78rem;">${TatamiMaster.icon('file', 13)} Kiírás letöltése</a>`
+        const kiirasGomb = safeKiiras
+            ? `<a href="${safeKiiras}" download="${TatamiMaster.escapeHtml(extra.kiirasNev || 'Versenykiiras.pdf')}" class="btn btn-outline" style="padding:4px 9px;font-size:0.78rem;">${TatamiMaster.icon('file', 13)} Kiírás letöltése</a>`
             : `<span style="color:#A1A1AA;font-size:0.8rem;">Nincs kiírás</span>`;
 
         const aktivGombHtml = isAktiv
@@ -386,7 +388,7 @@ function versenyekAdminBetoltese() {
             <td><strong>#${v.id}</strong></td>
             <td>
                 <div style="display:flex;align-items:center;gap:10px;">
-                    ${extra.plakat ? `<img src="${extra.plakat}" alt="Plakát" onclick="mutatAdminPlakatNagyban('${safeNameAttr}')" style="width:36px;height:48px;object-fit:cover;border-radius:4px;border:1px solid #CFC9BC;cursor:pointer;">` : ''}
+                    ${safePlakat ? `<img src="${safePlakat}" alt="Plakát" onclick="mutatAdminPlakatNagyban('${safeNameAttr}')" style="width:36px;height:48px;object-fit:cover;border-radius:4px;border:1px solid #CFC9BC;cursor:pointer;">` : ''}
                     <div>
                         <strong>${TatamiMaster.escapeHtml(v.name || '-')}</strong>
                         ${isAktiv ? `<div style="font-size:0.74rem;color:#52525B;font-weight:700;">Jelenleg kiválasztva az Admin Központban</div>` : ''}
@@ -651,12 +653,13 @@ async function mentVersenyEditModal(id) {
 
 function mutatAdminPlakatNagyban(versenyNev) {
     const extra = TatamiMaster.lekerVersenyMellekletek()[versenyNev];
-    if (!extra || !extra.plakat) return;
+    const safePlakat = extra ? TatamiMaster.sanitizeMediaUrl(extra.plakat) : '';
+    if (!safePlakat) return;
 
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(24,24,27,0.86);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;';
     modal.innerHTML = `
-        <img src="${extra.plakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
+        <img src="${safePlakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
         <button class="btn btn-outline" style="margin-top:15px;padding:10px 24px;" onclick="this.parentElement.remove()">${TatamiMaster.icon('x', 16)} Bezárás</button>
     `;
     document.body.appendChild(modal);
@@ -1527,10 +1530,10 @@ function kategoriakBetoltese() {
 
             html += `<tr>
                 <td><strong>#${k.id}</strong></td>
-                <td><strong>${k.name}</strong></td>
+                <td><strong>${TatamiMaster.escapeHtml(k.name || '')}</strong></td>
                 <td>${tipusBadge}</td>
-                <td>${k.gender || 'Vegyes'}</td>
-                <td>${k.minAge || 0} – ${k.maxAge || 99} év</td>
+                <td>${TatamiMaster.escapeHtml(k.gender || 'Vegyes')}</td>
+                <td>${Number(k.minAge) || 0} – ${Number(k.maxAge) || 99} év</td>
                 <td><strong>${indulokDb} fő</strong>${formatumHint}</td>
                 <td style="white-space:nowrap;">
                     <button type="button" class="btn btn-outline-blue" style="padding:5px 10px;font-size:0.8rem;" onclick="nyomtatKategoriaAgrajz(${k.id})" title="Kategória ágrajzának és indulóinak tiszta nyomtatása">${TatamiMaster.icon('print', 14)} Nyomtatás</button>
@@ -1543,7 +1546,7 @@ function kategoriakBetoltese() {
     }
 
     const opciok = '<option value="">-- Válassz kategóriát! --</option>' +
-        globalKategoriak.map(k => `<option value="${k.id}">${k.name} (${k.matchType})</option>`).join('');
+        globalKategoriak.map(k => `<option value="${k.id}">${TatamiMaster.escapeHtml(k.name)} (${TatamiMaster.escapeHtml(k.matchType)})</option>`).join('');
 
     ['bontandoKategoriaSelect', 'sorsolasKategoriaSelect', 'agrajzKategoriaSelect'].forEach(selId => {
         const el = document.getElementById(selId);
@@ -1561,7 +1564,7 @@ function kategoriakBetoltese() {
         kyuSel.innerHTML = '<option value="">-- Válassz Kata kategóriát! --</option>' +
             kataKatok.map(k => {
                 const db = globalNevezesek.filter(n => n.categoryId === k.id).length;
-                return `<option value="${k.id}">${k.name} (${db} fő)</option>`;
+                return `<option value="${k.id}">${TatamiMaster.escapeHtml(k.name)} (${db} fő)</option>`;
             }).join('');
         if (regiKyu) kyuSel.value = regiKyu;
     }
@@ -1718,9 +1721,9 @@ function elonezetSulyBontas() {
 
     let html = `<div style="background:white;border:1px solid #E4E0D7;border-radius:8px;padding:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div style="font-weight:800;color:#18181B;display:flex;align-items:center;gap:6px;">${TatamiMaster.icon('chart', 16)} Súlybontási Előnézet: ${eredeti ? eredeti.name : ''}</div>
+            <div style="font-weight:800;color:#18181B;display:flex;align-items:center;gap:6px;">${TatamiMaster.icon('chart', 16)} Súlybontási Előnézet: ${eredeti ? TatamiMaster.escapeHtml(eredeti.name) : ''}</div>
             <span style="font-size:0.78rem;color:#52525B;background:#F3F0EA;border:1px solid #E4E0D7;padding:3px 9px;border-radius:6px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">
-                ${TatamiMaster.icon('trash', 13)} A felbontás után az eredeti „${eredeti ? eredeti.name : ''}” alap kategória automatikusan törlődik
+                ${TatamiMaster.icon('trash', 13)} A felbontás után az eredeti „${eredeti ? TatamiMaster.escapeHtml(eredeti.name) : ''}” alap kategória automatikusan törlődik
             </span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:10px;">`;
@@ -1747,17 +1750,17 @@ function elonezetSulyBontas() {
 
         const nevekLista = s.nevezesek.map(x => {
             const extraJel = x.feljebbSorolvaHonnan
-                ? ` <span style="background:#F3F0EA;color:#27272A;border:1px solid #CFC9BC;padding:1px 5px;border-radius:4px;font-size:0.72rem;font-weight:700;">[${x.feljebbSorolvaHonnan}-ban egyedül lett volna!]</span>`
+                ? ` <span style="background:#F3F0EA;color:#27272A;border:1px solid #CFC9BC;padding:1px 5px;border-radius:4px;font-size:0.72rem;font-weight:700;">[${TatamiMaster.escapeHtml(x.feljebbSorolvaHonnan)}-ban egyedül lett volna!]</span>`
                 : '';
-            return `<div>• <strong>${x.versenyzo.name}</strong> (${x.versenyzo.weight} kg, ${x.versenyzo.club})${extraJel}</div>`;
+            return `<div>• <strong>${TatamiMaster.escapeHtml(x.versenyzo.name)}</strong> (${Number(x.versenyzo.weight) || 0} kg, ${TatamiMaster.escapeHtml(x.versenyzo.club)})${extraJel}</div>`;
         }).join('');
 
         html += `<div style="border:1.5px solid ${keretSzin};background:${hatterSzin};border-radius:8px;padding:10px;font-size:0.84rem;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <strong style="font-size:0.95rem;display:inline-flex;align-items:center;gap:5px;">${TatamiMaster.icon('scale', 14)} ${s.cimke}</strong>
+                <strong style="font-size:0.95rem;display:inline-flex;align-items:center;gap:5px;">${TatamiMaster.icon('scale', 14)} ${TatamiMaster.escapeHtml(s.cimke)}</strong>
                 ${statuszBadge}
             </div>
-            ${voltEgyedulDeOsszevonva ? `<div style="color:#52525B;"><em>${s.eredetiEgyedulVolt.name} (${s.eredetiEgyedulVolt.weight} kg) egyedül lett volna itt, ezért átsorolva a szomszédos súlycsoportba!</em></div>` : nevekLista}
+            ${voltEgyedulDeOsszevonva ? `<div style="color:#52525B;"><em>${TatamiMaster.escapeHtml(s.eredetiEgyedulVolt.name)} (${Number(s.eredetiEgyedulVolt.weight) || 0} kg) egyedül lett volna itt, ezért átsorolva a szomszédos súlycsoportba!</em></div>` : nevekLista}
         </div>`;
     }
 
@@ -2102,13 +2105,14 @@ function nevezesekBetoltese() {
 // 4. FÜL: TATAMIK, SORSOLÁS ÉS MÉRKŐZÉSEK
 // =========================================================
 function tatamikBetoltese() {
+    const esc = (s) => TatamiMaster.escapeHtml(s || '');
     const cont = document.getElementById('tatamikTbody');
     if (cont) {
         cont.innerHTML = globalTatamik.map(t => {
             const meccsDb = globalMerkozesek.filter(m => m.tatamiId === t.id).length;
             return `<div class="pro-card" style="margin-bottom:0;display:flex;justify-content:space-between;align-items:center;">
                 <div>
-                    <strong style="font-size:1.1rem;display:inline-flex;align-items:center;gap:6px;">${TatamiMaster.icon('shield', 16)} ${t.name}</strong><br>
+                    <strong style="font-size:1.1rem;display:inline-flex;align-items:center;gap:6px;">${TatamiMaster.icon('shield', 16)} ${esc(t.name)}</strong><br>
                     <small style="color:#52525B;">Beosztott mérkőzések: ${meccsDb} db</small>
                 </div>
                 <button class="btn btn-danger" style="padding:5px 10px;font-size:0.8rem;" onclick="torolElem('Tatamis', ${t.id})" title="Tatami törlése">${TatamiMaster.icon('trash', 14)} Törlés</button>
@@ -2120,7 +2124,7 @@ function tatamikBetoltese() {
     if (tatSel) {
         const elozoTat = tatSel.value;
         tatSel.innerHTML = '<option value="">-- Válassz Tatamit! --</option>' +
-            globalTatamik.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            globalTatamik.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
         if (elozoTat && globalTatamik.some(t => String(t.id) === elozoTat)) tatSel.value = elozoTat;
     }
 
@@ -2128,7 +2132,7 @@ function tatamikBetoltese() {
     if (szuroSel) {
         const elozoSzuro = szuroSel.value;
         szuroSel.innerHTML = '<option value="ALL">Összes Tatami (csoportosítva)</option>' +
-            globalTatamik.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            globalTatamik.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
         if (elozoSzuro && (elozoSzuro === 'ALL' || globalTatamik.some(t => String(t.id) === elozoSzuro))) {
             szuroSel.value = elozoSzuro;
         }
@@ -2231,7 +2235,7 @@ function frissitKiemelesValaszto() {
         indulok.map(v => `
             <label class="kat-check-item">
                 <input type="checkbox" class="kiemelt-versenyzo-cb" value="${v.id}" onchange="kattintKiemeltVersenyzoCb(this)">
-                <span>${v.name} <small style="color:#52525B;">(${v.club})</small> <span id="kiemeltSorrendBadge_${v.id}" style="display:none;background:#990000;color:#FAF8F5;padding:1px 6px;border-radius:4px;font-size:0.68rem;font-weight:800;margin-left:4px;"></span></span>
+                <span>${TatamiMaster.escapeHtml(v.name)} <small style="color:#52525B;">(${TatamiMaster.escapeHtml(v.club)})</small> <span id="kiemeltSorrendBadge_${v.id}" style="display:none;background:#990000;color:#FAF8F5;padding:1px 6px;border-radius:4px;font-size:0.68rem;font-weight:800;margin-left:4px;"></span></span>
             </label>
         `).join('') + `</div>`;
 }
@@ -2499,7 +2503,7 @@ function merkozesekBetoltese() {
         const utolso = poz >= osszTatami - 1;
 
         const statuszHtml = m.isFinished
-            ? `<span style="color:#18181B;font-weight:700;display:inline-flex;align-items:center;gap:4px;">${TatamiMaster.icon('check', 14)} Kész (${gy ? gy.name : 'Erőnyerő'})</span>`
+            ? `<span style="color:#18181B;font-weight:700;display:inline-flex;align-items:center;gap:4px;">${TatamiMaster.icon('check', 14)} Kész (${gy ? TatamiMaster.escapeHtml(gy.name) : 'Erőnyerő'})</span>`
             : `<span style="color:#52525B;font-weight:700;display:inline-flex;align-items:center;gap:4px;">${TatamiMaster.icon('clock', 14)} Várakozik</span>`;
 
         const kataFazisBadge = isKata
@@ -2524,10 +2528,10 @@ function merkozesekBetoltese() {
                     </div>
                 </div>
             </td>
-            <td>${tat ? tat.name : '-'}</td>
-            <td><strong>${kat ? kat.name : '-'}</strong>${kataFazisBadge}</td>
-            <td style="color:#18181B;font-weight:700;">${v1 ? v1.name + ' <small style="color:#52525B;">(' + v1.club + ')</small>' : 'Várakozik...'}</td>
-            <td>${isKata ? (isKataDonto ? '<strong style="color:#990000;">KATA TOP 6 DÖNTŐ</strong>' : '<em>KATA SELEJTEZŐ</em>') : (v2 ? v2.name + ' <small style="color:#52525B;">(' + v2.club + ')</small>' : (m.isFinished ? '<em>Erőnyerő</em>' : 'Várakozik...'))}</td>
+            <td>${tat ? TatamiMaster.escapeHtml(tat.name) : '-'}</td>
+            <td><strong>${kat ? TatamiMaster.escapeHtml(kat.name) : '-'}</strong>${kataFazisBadge}</td>
+            <td style="color:#18181B;font-weight:700;">${v1 ? TatamiMaster.escapeHtml(v1.name) + ' <small style="color:#52525B;">(' + TatamiMaster.escapeHtml(v1.club) + ')</small>' : 'Várakozik...'}</td>
+            <td>${isKata ? (isKataDonto ? '<strong style="color:#990000;">KATA TOP 6 DÖNTŐ</strong>' : '<em>KATA SELEJTEZŐ</em>') : (v2 ? TatamiMaster.escapeHtml(v2.name) + ' <small style="color:#52525B;">(' + TatamiMaster.escapeHtml(v2.club) + ')</small>' : (m.isFinished ? '<em>Erőnyerő</em>' : 'Várakozik...'))}</td>
             <td>${statuszHtml}</td>
             <td style="white-space:nowrap;">
                 <button class="btn btn-outline" draggable="false" onmousedown="event.stopPropagation()" style="padding:4px 8px;font-size:0.8rem;" onclick="meccsUjranyitasaReset(${m.id})">${TatamiMaster.icon('refresh', 13)} Újranyitás</button>
@@ -2693,7 +2697,7 @@ function rajzolAgrajz() {
 
     const nevKeres = (id) => {
         const v = globalVersenyzok.find(x => x.id === id);
-        return v ? `${v.name} <small style="color:#52525B;">(${v.club})</small>` : 'Várakozik...';
+        return v ? `${TatamiMaster.escapeHtml(v.name)} <small style="color:#52525B;">(${TatamiMaster.escapeHtml(v.club)})</small>` : 'Várakozik...';
     };
 
     if (isKata) {
@@ -2805,7 +2809,7 @@ function rajzolAgrajz() {
             [m.competitor1Id, m.competitor2Id].forEach(id => {
                 if (id && !stat[id]) {
                     let vObj = globalVersenyzok.find(v => v.id === id);
-                    stat[id] = { id: id, nev: vObj ? `${vObj.name} (${vObj.club})` : 'Ismeretlen', lejatszott: 0, gy: 0, v: 0, sulyPont: 0 };
+                    stat[id] = { id: id, nev: vObj ? `${TatamiMaster.escapeHtml(vObj.name)} (${TatamiMaster.escapeHtml(vObj.club)})` : 'Ismeretlen', lejatszott: 0, gy: 0, v: 0, sulyPont: 0 };
                 }
             });
             if (m.isFinished && m.winnerId) {

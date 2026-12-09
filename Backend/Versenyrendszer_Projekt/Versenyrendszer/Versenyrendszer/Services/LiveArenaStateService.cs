@@ -93,7 +93,9 @@ namespace Versenyrendszer.Services
 
                 var tmpPath = _storageFilePath + ".tmp";
                 File.WriteAllText(tmpPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+                AuthService.TryRestrictFilePermissions(tmpPath);
                 File.Move(tmpPath, _storageFilePath, overwrite: true);
+                AuthService.TryRestrictFilePermissions(_storageFilePath);
             }
             catch (Exception ex)
             {
@@ -106,7 +108,190 @@ namespace Versenyrendszer.Services
             get { lock (_sync) return _version; }
         }
 
-        public JsonObject GetSnapshot(long sinceVersion = 0)
+        private static JsonObject FilterExtraAdatok(JsonObject extraObj, bool includeBirthDate)
+        {
+            if (includeBirthDate)
+            {
+                return extraObj.DeepClone().AsObject();
+            }
+
+            var redacted = new JsonObject();
+            foreach (var kv in extraObj)
+            {
+                if (kv.Value is JsonObject rec)
+                {
+                    var safeRec = new JsonObject();
+                    if (rec["gender"] != null)
+                    {
+                        safeRec["gender"] = rec["gender"]?.DeepClone();
+                    }
+                    safeRec["birthDate"] = "";
+                    redacted[kv.Key] = safeRec;
+                }
+            }
+            return redacted;
+        }
+
+        private static JsonObject FilterSharedStateForCaller(JsonObject rawShared, AuthService.VerifiedCaller? caller)
+        {
+            var effective = caller ?? AuthService.VerifiedCaller.Anonymous;
+            var filtered = new JsonObject();
+
+            foreach (var kv in rawShared)
+            {
+                if (string.Equals(kv.Key, "tatamiKlubSablonok_v1", StringComparison.Ordinal))
+                {
+                    if (!effective.Valid)
+                    {
+                        continue;
+                    }
+
+                    if (effective.Role == "ADMIN" || effective.Role == "JUDGE")
+                    {
+                        filtered[kv.Key] = kv.Value?.DeepClone();
+                    }
+                    else if (effective.Role == "COACH" && kv.Value is JsonObject rosterMap)
+                    {
+                        var clubKey = (effective.Club ?? string.Empty).Trim().ToLowerInvariant();
+                        var scopedMap = new JsonObject();
+                        if (!string.IsNullOrEmpty(clubKey))
+                        {
+                            foreach (var rkv in rosterMap)
+                            {
+                                if (string.Equals(rkv.Key.Trim(), clubKey, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    scopedMap[rkv.Key] = rkv.Value?.DeepClone();
+                                }
+                            }
+                        }
+                        filtered[kv.Key] = scopedMap;
+                    }
+                    continue;
+                }
+
+                if (string.Equals(kv.Key, "versenyzoExtraAdatok", StringComparison.Ordinal) && kv.Value is JsonObject extraObj)
+                {
+                    filtered[kv.Key] = FilterExtraAdatok(extraObj, effective.Valid);
+                    continue;
+                }
+
+                filtered[kv.Key] = kv.Value?.DeepClone();
+            }
+
+            return filtered;
+        }
+
+        public bool IsTournamentRegistrationLocked(int tournamentId)
+        {
+            lock (_sync)
+            {
+                string tKey = tournamentId.ToString();
+                if (_sharedState["nevezesLezarva"] is JsonObject lockMap &&
+                    lockMap[tKey] is JsonValue lockVal &&
+                    lockVal.TryGetValue<bool>(out bool isLocked) &&
+                    isLocked)
+                {
+                    return true;
+                }
+
+                if (_sharedState["versenyBeallitasok"] is JsonObject cfgMap &&
+                    cfgMap[tKey] is JsonObject tCfg)
+                {
+                    bool manualUnlocked = tCfg["manualUnlockedAfterDeadline"] is JsonValue mv &&
+                                          mv.TryGetValue<bool>(out bool unlocked) &&
+                                          unlocked;
+                    if (!manualUnlocked &&
+                        tCfg["registrationDeadline"] is JsonValue dlVal &&
+                        dlVal.TryGetValue<string>(out var dlStr) &&
+                        !string.IsNullOrWhiteSpace(dlStr) &&
+                        DateTimeOffset.TryParse(dlStr, out var deadline))
+                    {
+                        if (DateTimeOffset.UtcNow >= deadline.ToUniversalTime())
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public int GetEntityTournamentId(string entityType, int entityId)
+        {
+            lock (_sync)
+            {
+                int alapId = 1;
+                if (_sharedState["versenyAdatMap"] is JsonObject map)
+                {
+                    if (map["alapVersenyId"] is JsonValue baseVal && baseVal.TryGetValue<int>(out int parsedBase) && parsedBase > 0)
+                    {
+                        alapId = parsedBase;
+                    }
+                    if (map[entityType] is JsonObject typeMap &&
+                        typeMap[entityId.ToString()] is JsonValue idVal &&
+                        idVal.TryGetValue<int>(out int mappedId) &&
+                        mappedId > 0)
+                    {
+                        return mappedId;
+                    }
+                }
+                return alapId;
+            }
+        }
+
+        public bool TryMergeCoachVersenyAdatMap(JsonObject incomingMap, Func<string, int, bool> isOwnClubEntity)
+        {
+            if (incomingMap == null) return false;
+            long ver;
+            JsonObject updatedCopy;
+
+            lock (_sync)
+            {
+                if (_sharedState["versenyAdatMap"] is not JsonObject existingMap)
+                {
+                    existingMap = new JsonObject { ["alapVersenyId"] = 1 };
+                    _sharedState["versenyAdatMap"] = existingMap;
+                }
+
+                foreach (var typeName in new[] { "Competitors", "Registrations" })
+                {
+                    if (incomingMap[typeName] is not JsonObject incTypeMap) continue;
+                    if (existingMap[typeName] is not JsonObject exTypeMap)
+                    {
+                        exTypeMap = new JsonObject();
+                        existingMap[typeName] = exTypeMap;
+                    }
+
+                    foreach (var kv in incTypeMap)
+                    {
+                        if (!int.TryParse(kv.Key, out int entityId) || entityId <= 0) continue;
+                        if (exTypeMap[kv.Key] != null) continue; // Nem írhat felül meglévő besorolást!
+                        if (kv.Value is JsonValue v && v.TryGetValue<int>(out int tournId) && tournId > 0 && isOwnClubEntity(typeName, entityId))
+                        {
+                            exTypeMap[kv.Key] = tournId;
+                        }
+                    }
+                }
+
+                _version++;
+                ver = _version;
+                updatedCopy = existingMap.DeepClone().AsObject();
+                SavePersistedStateLocked();
+            }
+
+            var evt = new JsonObject
+            {
+                ["type"] = "shared_updated",
+                ["version"] = ver,
+                ["key"] = "versenyAdatMap",
+                ["value"] = updatedCopy
+            };
+            BroadcastEvent("shared_updated", evt);
+            return true;
+        }
+
+        public JsonObject GetSnapshot(long sinceVersion = 0, AuthService.VerifiedCaller? caller = null)
         {
             lock (_sync)
             {
@@ -146,7 +331,7 @@ namespace Versenyrendszer.Services
                     ["latestTatamiKey"] = _latestTatamiKey,
                     ["latestTatami"] = latestNode,
                     ["tatamik"] = tatamikCopy,
-                    ["shared"] = _sharedState.DeepClone()
+                    ["shared"] = FilterSharedStateForCaller(_sharedState, caller)
                 };
             }
         }
@@ -207,16 +392,40 @@ namespace Versenyrendszer.Services
                 SavePersistedStateLocked();
             }
 
+            if (string.Equals(key, "tatamiKlubSablonok_v1", StringComparison.Ordinal))
+            {
+                NotifyDatabaseChanged("shared:tatamiKlubSablonok_v1");
+                return new JsonObject
+                {
+                    ["type"] = "shared_updated",
+                    ["version"] = ver,
+                    ["key"] = key,
+                    ["ok"] = true
+                };
+            }
+
+            JsonNode? broadcastValue = updatedValueCopy;
+            if (string.Equals(key, "versenyzoExtraAdatok", StringComparison.Ordinal) && updatedValueCopy is JsonObject extraObj)
+            {
+                broadcastValue = FilterExtraAdatok(extraObj, includeBirthDate: false);
+            }
+
             var evt = new JsonObject
             {
                 ["type"] = "shared_updated",
                 ["version"] = ver,
                 ["key"] = key,
-                ["value"] = updatedValueCopy
+                ["value"] = broadcastValue
             };
 
             BroadcastEvent("shared_updated", evt);
-            return evt;
+            return new JsonObject
+            {
+                ["type"] = "shared_updated",
+                ["version"] = ver,
+                ["key"] = key,
+                ["value"] = updatedValueCopy?.DeepClone()
+            };
         }
 
         public void NotifyDatabaseChanged(string sourcePath)

@@ -422,7 +422,9 @@ async function regisztracioKuldese(event) {
                 phone: phone,
                 country: country,
                 degree: degree,
-                ikoMembership: ikoMembership
+                ikoMembership: ikoMembership,
+                captchaToken: (hcaptchaAllapot.register && hcaptchaAllapot.register.token) || '',
+                honeypot: lekerHoneypotErtek('register')
             })
         });
         szerverElert = true;

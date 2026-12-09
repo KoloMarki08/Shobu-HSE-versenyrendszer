@@ -7,15 +7,18 @@ namespace Versenyrendszer.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [RequestSizeLimit(262_144)]
     public class TournamentsController : ControllerBase
     {
         private readonly AppDbContext _context;
         private readonly LiveArenaStateService _liveState;
+        private readonly IWebHostEnvironment _env;
 
-        public TournamentsController(AppDbContext context, LiveArenaStateService liveState)
+        public TournamentsController(AppDbContext context, LiveArenaStateService liveState, IWebHostEnvironment env)
         {
             _context = context;
             _liveState = liveState;
+            _env = env;
         }
 
         [HttpGet]
@@ -90,7 +93,7 @@ namespace Versenyrendszer.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("RESET-EMPTY HIBA: " + ex.ToString());
-                return StatusCode(500, new { error = ex.InnerException?.Message ?? ex.Message });
+                return StatusCode(500, new { error = _env.IsDevelopment() ? (ex.InnerException?.Message ?? ex.Message) : "Adatbázis-nullázási hiba történt." });
             }
         }
 
@@ -219,7 +222,7 @@ namespace Versenyrendszer.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine("RESET-SEED HIBA: " + ex.ToString());
-                return StatusCode(500, new { error = ex.InnerException?.Message ?? ex.Message });
+                return StatusCode(500, new { error = _env.IsDevelopment() ? (ex.InnerException?.Message ?? ex.Message) : "Adatbázis-feltöltési hiba történt." });
             }
         }
 

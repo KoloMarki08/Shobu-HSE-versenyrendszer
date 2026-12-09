@@ -1,74 +1,160 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Versenyrendszer.Models;
+using Versenyrendszer.Services;
 
 namespace Versenyrendszer.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [RequestSizeLimit(262_144)]
     public class CompetitorsController : ControllerBase
     {
         private readonly AppDbContext _context;
+        private readonly LiveArenaStateService _liveState;
 
-        // Ezen keresztül kapcsolódunk a XAMPP adatbázisodhoz
-        public CompetitorsController(AppDbContext context)
+        public sealed class CompetitorUpsertDto
+        {
+            public int Id { get; set; }
+            public string? Name { get; set; }
+            public int BirthYear { get; set; }
+            public int Weight { get; set; }
+            public string? Belt { get; set; }
+            public string? Club { get; set; }
+        }
+
+        public CompetitorsController(AppDbContext context, LiveArenaStateService liveState)
         {
             _context = context;
+            _liveState = liveState;
+        }
+
+        private static string CleanField(string? value, int maxLen)
+        {
+            var s = (value ?? string.Empty).Replace("<", "").Replace(">", "").Trim();
+            return s.Length <= maxLen ? s : s.Substring(0, maxLen);
+        }
+
+        private async Task<bool> IsRegistrationClosedForTournamentAsync(int tournamentId)
+        {
+            if (_liveState.IsTournamentRegistrationLocked(tournamentId))
+            {
+                return true;
+            }
+            var t = await _context.Tournaments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tournamentId);
+            return t != null && !string.IsNullOrWhiteSpace(t.Status) &&
+                   t.Status.Contains("LEZÁR", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private int ResolveRequestedTournamentId()
+        {
+            var hdr = Request.Headers["X-Tatami-Tournament-Id"].FirstOrDefault();
+            return int.TryParse(hdr, out int tid) && tid > 0 ? tid : 1;
         }
 
         // GET: api/Competitors
-        // Ez a metódus kilistázza az összes versenyzőt
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Competitor>>> GetCompetitors()
         {
-            return await _context.Competitors.ToListAsync();
+            return await _context.Competitors.AsNoTracking().ToListAsync();
         }
 
         // POST: api/Competitors
-        // Ez a metódus elment egy új versenyzőt az adatbázisba
         [HttpPost]
-        public async Task<ActionResult<Competitor>> PostCompetitor(Competitor competitor)
+        public async Task<ActionResult<Competitor>> PostCompetitor([FromBody] CompetitorUpsertDto? dto)
         {
-            _context.Competitors.Add(competitor);
+            if (dto == null || string.IsNullOrWhiteSpace(dto.Name))
+            {
+                return BadRequest(new { error = "A versenyző nevének megadása kötelező." });
+            }
+
+            var caller = AuthService.GetVerifiedCaller(HttpContext);
+            string assignedClub = CleanField(dto.Club, 200);
+
+            if (caller.Role == "COACH")
+            {
+                var ownClub = (caller.Club ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(ownClub))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Az edzői fiókhoz nincs egyesület rendelve." });
+                }
+                if (!string.IsNullOrWhiteSpace(assignedClub) &&
+                    !string.Equals(assignedClub, ownClub, StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Csak a saját egyesületedbe vehetsz fel versenyzőt!" });
+                }
+                if (await IsRegistrationClosedForTournamentAsync(ResolveRequestedTournamentId()))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "A nevezés erre a versenyre már lezárult!" });
+                }
+                assignedClub = ownClub;
+            }
+
+            var entity = new Competitor
+            {
+                Name = CleanField(dto.Name, 200),
+                BirthYear = Math.Clamp(dto.BirthYear, 1900, 2100),
+                Weight = Math.Clamp(dto.Weight, 0, 350),
+                Belt = CleanField(dto.Belt, 64),
+                Club = assignedClub
+            };
+
+            _context.Competitors.Add(entity);
             await _context.SaveChangesAsync();
 
-            return Ok(competitor);
+            return Ok(entity);
         }
 
         // PUT: api/Competitors/5
-        // Egy létező versenyző adatainak módosítása
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutCompetitor(int id, Competitor competitor)
+        public async Task<IActionResult> PutCompetitor(int id, [FromBody] CompetitorUpsertDto? dto)
         {
-            // Ellenőrizzük, hogy a linkben lévő ID megegyezik-e a beküldött adat ID-jával
-            if (id != competitor.Id)
+            if (dto == null || id != dto.Id)
             {
                 return BadRequest("A megadott ID nem egyezik a versenyző ID-jával.");
             }
 
-            _context.Entry(competitor).State = EntityState.Modified;
-
-            try
+            var existing = await _context.Competitors.FindAsync(id);
+            if (existing == null)
             {
-                await _context.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!_context.Competitors.Any(e => e.Id == id))
-                {
-                    return NotFound("A versenyző nem található.");
-                }
-                else
-                {
-                    throw; // Ha más hiba van, dobjuk tovább
-                }
+                return NotFound("A versenyző nem található.");
             }
 
-            return NoContent(); // 204 No Content: Sikeres frissítés, nem küldünk vissza extra adatot
+            var caller = AuthService.GetVerifiedCaller(HttpContext);
+            string targetClub = CleanField(dto.Club, 200);
+
+            if (caller.Role == "COACH")
+            {
+                var ownClub = (caller.Club ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(ownClub) ||
+                    !string.Equals((existing.Club ?? string.Empty).Trim(), ownClub, StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Csak a saját egyesületed versenyzőit módosíthatod!" });
+                }
+                if (!string.IsNullOrWhiteSpace(targetClub) &&
+                    !string.Equals(targetClub, ownClub, StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "A versenyző egyesülete nem írható át másik klubra!" });
+                }
+                int tournId = _liveState.GetEntityTournamentId("Competitors", id);
+                if (await IsRegistrationClosedForTournamentAsync(tournId))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "A nevezés lezárult, a versenyző adatai már nem módosíthatók!" });
+                }
+                targetClub = ownClub;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.Name)) existing.Name = CleanField(dto.Name, 200);
+            existing.BirthYear = Math.Clamp(dto.BirthYear, 1900, 2100);
+            existing.Weight = Math.Clamp(dto.Weight, 0, 350);
+            existing.Belt = CleanField(dto.Belt, 64);
+            existing.Club = targetClub;
+
+            await _context.SaveChangesAsync();
+            return NoContent();
         }
 
         // DELETE: api/Competitors/5
-        // Versenyző törlése az adatbázisból
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteCompetitor(int id)
         {
@@ -78,10 +164,26 @@ namespace Versenyrendszer.Controllers
                 return NotFound("A versenyző nem található.");
             }
 
+            var caller = AuthService.GetVerifiedCaller(HttpContext);
+            if (caller.Role == "COACH")
+            {
+                var ownClub = (caller.Club ?? string.Empty).Trim();
+                if (string.IsNullOrEmpty(ownClub) ||
+                    !string.Equals((competitor.Club ?? string.Empty).Trim(), ownClub, StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Csak a saját egyesületed versenyzőit törölheted!" });
+                }
+                int tournId = _liveState.GetEntityTournamentId("Competitors", id);
+                if (await IsRegistrationClosedForTournamentAsync(tournId))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "A nevezés lezárult, a versenyző már nem törölhető!" });
+                }
+            }
+
             _context.Competitors.Remove(competitor);
             await _context.SaveChangesAsync();
 
-            return NoContent(); // 204 No Content: Sikeres törlés
+            return NoContent();
         }
     }
 }

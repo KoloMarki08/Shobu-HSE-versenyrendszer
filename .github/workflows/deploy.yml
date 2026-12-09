@@ -41,7 +41,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: "deploy_pkg.tar.gz"
-          target: "/tmp"
+          target: ".tatami_deploy_staging"
 
       - name: Frissítés és újraindítás a VPS-en
         uses: appleboy/ssh-action@v1.2.0
@@ -51,16 +51,20 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
-            rm -rf /tmp/deploy_pkg_extract
-            mkdir -p /tmp/deploy_pkg_extract
-            tar -xzf /tmp/deploy_pkg.tar.gz -C /tmp/deploy_pkg_extract
+            STAGING_DIR="$HOME/.tatami_deploy_staging"
+            chmod 700 "$STAGING_DIR"
+            EXTRACT_DIR="$(mktemp -d "$STAGING_DIR/extract.XXXXXX")"
+            trap 'rm -rf "$EXTRACT_DIR" "$STAGING_DIR/deploy_pkg.tar.gz"' EXIT
+            tar -xzf "$STAGING_DIR/deploy_pkg.tar.gz" -C "$EXTRACT_DIR"
 
-            mkdir -p /var/www/tatamimaster/frontend /var/www/tatamimaster/backend
-            cp -rf /tmp/deploy_pkg_extract/frontend/* /var/www/tatamimaster/frontend/
-            cp -rf /tmp/deploy_pkg_extract/backend/* /var/www/tatamimaster/backend/
+            sudo mkdir -p /var/www/tatamimaster/frontend /var/www/tatamimaster/backend/App_Data
+            sudo cp -rf "$EXTRACT_DIR/frontend/"* /var/www/tatamimaster/frontend/
+            sudo cp -rf "$EXTRACT_DIR/backend/"* /var/www/tatamimaster/backend/
 
-            chmod -R 775 /var/www/tatamimaster/frontend 2>/dev/null || true
-            chmod -R 775 /var/www/tatamimaster/backend 2>/dev/null || true
+            sudo chown -R www-data:www-data /var/www/tatamimaster/frontend /var/www/tatamimaster/backend
+            sudo chmod -R 755 /var/www/tatamimaster/frontend
+            sudo chmod -R 750 /var/www/tatamimaster/backend
+            sudo chmod 700 /var/www/tatamimaster/backend/App_Data
 
             # Postfix helyi kimenő levelezőszerver (info@tatamimaster.hu -> 127.0.0.1:25) automatikus konfigurálása
             if ! command -v postconf >/dev/null 2>&1; then
@@ -85,6 +89,4 @@ jobs:
             fi
 
             sudo systemctl restart tatamimaster.service
-
-            rm -rf /tmp/deploy_pkg_extract /tmp/deploy_pkg.tar.gz
             sudo systemctl is-active tatamimaster.service

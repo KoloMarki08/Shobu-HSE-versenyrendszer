@@ -7,6 +7,11 @@ let exMeccsek = [];
 let extraLiveDebounce = null;
 
 window.addEventListener('DOMContentLoaded', async function() {
+    if (typeof Auth !== 'undefined' && typeof Auth.checkAccess === 'function') {
+        Auth.checkAccess();
+    } else if (window.TatamiMaster && typeof TatamiMaster.ellenorizJogosultsag === 'function') {
+        TatamiMaster.ellenorizJogosultsag();
+    }
     await extraAdatokBetoltese();
 
     if (window.TatamiMaster && typeof TatamiMaster.initLiveSync === 'function') {
@@ -65,17 +70,18 @@ function initKategoriakPage() {
     const kataKatok = exKategoriak.filter(k => k.matchType && k.matchType.toUpperCase() === 'KATA');
     const kumiteKatok = exKategoriak.filter(k => !k.matchType || k.matchType.toUpperCase() === 'KUMITE');
 
+    const esc = (s) => TatamiMaster.escapeHtml(s || '');
     let kataOpt = '<option value="">-- Válassz Kata kategóriát! --</option>';
     for (let k of kataKatok) {
         let db = exNevezesek.filter(n => n.categoryId === k.id).length;
-        kataOpt += `<option value="${k.id}">${k.name} (${db} nevezett)</option>`;
+        kataOpt += `<option value="${k.id}">${esc(k.name)} (${db} nevezett)</option>`;
     }
     document.getElementById('kyuBontoKatSelect').innerHTML = kataOpt;
 
     let kumiteOpt = '<option value="">-- Válassz Kumite kategóriát! --</option>';
     for (let k of kumiteKatok) {
         let db = exNevezesek.filter(n => n.categoryId === k.id).length;
-        kumiteOpt += `<option value="${k.id}">${k.name} (${db} nevezett)</option>`;
+        kumiteOpt += `<option value="${k.id}">${esc(k.name)} (${db} nevezett)</option>`;
     }
     document.getElementById('sulyBontoKatSelect').innerHTML = kumiteOpt;
 
@@ -84,14 +90,14 @@ function initKategoriakPage() {
         let nevezettek = exNevezesek.filter(n => n.categoryId === k.id)
                                     .map(n => exVersenyzok.find(v => v.id === n.competitorId))
                                     .filter(Boolean);
-        let indulokInfo = nevezettek.map(v => `${v.name} <small>(${v.belt || '-'}, ${v.weight}kg)</small>`).join(', ') || '<em>Még nincs induló</em>';
+        let indulokInfo = nevezettek.map(v => `${esc(v.name)} <small>(${esc(v.belt || '-')}, ${Number(v.weight) || 0}kg)</small>`).join(', ') || '<em>Még nincs induló</em>';
         let isKata = k.matchType === 'KATA';
         tablaHtml += `<tr>
             <td>${k.id}</td>
-            <td><strong>${k.name}</strong></td>
-            <td><span style="background:${isKata ? '#F3F0EA' : '#18181B'};color:${isKata ? '#18181B' : '#FFFFFF'};border:1px solid #D4CFC5;padding:2px 8px;border-radius:4px;font-weight:bold;font-size:0.78rem;">${k.matchType}</span></td>
-            <td>${k.gender}</td>
-            <td>${k.minAge} - ${k.maxAge} év</td>
+            <td><strong>${esc(k.name)}</strong></td>
+            <td><span style="background:${isKata ? '#F3F0EA' : '#18181B'};color:${isKata ? '#18181B' : '#FFFFFF'};border:1px solid #D4CFC5;padding:2px 8px;border-radius:4px;font-weight:bold;font-size:0.78rem;">${esc(k.matchType)}</span></td>
+            <td>${esc(k.gender)}</td>
+            <td>${Number(k.minAge) || 0} - ${Number(k.maxAge) || 99} év</td>
             <td><strong>${nevezettek.length} fő:</strong> ${indulokInfo}</td>
         </tr>`;
     }
@@ -201,6 +207,12 @@ function allitEredmenyekDijatadoSzuro(szuro) {
 }
 
 function toggleKategoriaDijatadoStatusz(categoryId, mezo) {
+    const user = TatamiMaster.lekerBejelentkezes();
+    const role = (user && user.role) ? String(user.role).toUpperCase() : '';
+    if (role !== 'ADMIN' && role !== 'JUDGE' && role !== 'BIRO') {
+        TatamiMaster.toast('Csak adminisztrátor vagy bíró módosíthatja a díjátadó állapotot!', 'figyelem');
+        return;
+    }
     const map = TatamiMaster.lekerDijatadoAllapot();
     const akt = map[String(categoryId)] || { nyomtatva: false, atadva: false };
     const ujErtek = !akt[mezo];
@@ -407,18 +419,19 @@ function initNevezesPage() {
     const kereso = (document.getElementById('merlegKeresoInput')?.value || '').toLowerCase();
     let szurt = exVersenyzok.filter(v => v.name.toLowerCase().includes(kereso) || (v.club && v.club.toLowerCase().includes(kereso)));
 
+    const esc = (s) => TatamiMaster.escapeHtml(s || '');
     let html = '<table class="data-table"><tr><th>Név</th><th>Klub</th><th>Öv</th><th>Szül. dátum (Kor)</th><th>Mérlegelt Súly (kg)</th><th>Nevezett Kategóriái</th></tr>';
     for (let v of szurt) {
         let katNevLista = exNevezesek.filter(n => n.competitorId === v.id)
                                      .map(n => exKategoriak.find(k => k.id === n.categoryId)?.name)
-                                     .filter(Boolean).join(', ') || '<em>Nincs benevezve</em>';
+                                     .filter(Boolean).map(esc).join(', ') || '<em>Nincs benevezve</em>';
         html += `<tr>
-            <td><strong>${v.name}</strong></td>
-            <td>${v.club}</td>
-            <td>${v.belt}</td>
-            <td>${TatamiMaster.escapeHtml(TatamiMaster.formazSzulDatumEsKor(v))}</td>
+            <td><strong>${esc(v.name)}</strong></td>
+            <td>${esc(v.club)}</td>
+            <td>${esc(v.belt)}</td>
+            <td>${esc(TatamiMaster.formazSzulDatumEsKor(v))}</td>
             <td>
-                <input type="number" id="gyorsSuly_${v.id}" value="${v.weight}" style="width:75px;padding:5px;font-weight:bold;"> kg
+                <input type="number" id="gyorsSuly_${v.id}" value="${Number(v.weight) || 0}" style="width:75px;padding:5px;font-weight:bold;"> kg
                 <button class="btn btn-outline-green" style="padding:4px 10px;" onclick="gyorsSulyMentes(${v.id})">${TatamiMaster.icon('check', 14)} Mentés</button>
             </td>
             <td>${katNevLista}</td>
@@ -440,9 +453,10 @@ async function gyorsSulyMentes(id) {
 
 // 4. TATAMI.HTML - PÁSTSZÉLI FELVEZETŐ NÉZET
 function initTatamiPage() {
+    const esc = (s) => TatamiMaster.escapeHtml(s || '');
     const sel = document.getElementById('pastTatamiSelect');
     if (sel && sel.options.length === 0) {
-        sel.innerHTML = exTatamik.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+        sel.innerHTML = exTatamik.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
     }
     const tatamiId = parseInt(sel.value);
     const meccsek = exMeccsek.filter(m => m.tatamiId === tatamiId && (m.competitor1Id || m.competitor2Id));
@@ -458,12 +472,12 @@ function initTatamiPage() {
         let isKataDonto = isKata && TatamiMaster.isKataDontoMeccs(m.id);
         let kataCimke = isKata ? (isKataDonto ? ' <span style="background:#990000;color:#FAF8F5;padding:2px 7px;border-radius:4px;font-size:0.72rem;font-weight:800;">TOP 6 DÖNTŐ</span>' : ' <span style="background:#E4E0D7;color:#18181B;padding:2px 7px;border-radius:4px;font-size:0.72rem;font-weight:700;">SELEJTEZŐ</span>') : '';
         let parositas = isKata
-            ? `${TatamiMaster.icon('award', 15)} <strong>${v1 ? v1.name + ' (' + v1.club + ')' : 'Várakozik...'}</strong>`
-            : `<span style="color:#990000;font-weight:bold;"><span class="fighter-tag aka-tag">AKA</span> ${v1 ? v1.name + ' (' + v1.club + ')' : 'Várakozik...'}</span> vs. <strong><span class="fighter-tag shiro-tag">SHIRO</span> ${v2 ? v2.name + ' (' + v2.club + ')' : 'Várakozik...'}</strong>`;
+            ? `${TatamiMaster.icon('award', 15)} <strong>${v1 ? esc(v1.name) + ' (' + esc(v1.club) + ')' : 'Várakozik...'}</strong>`
+            : `<span style="color:#990000;font-weight:bold;"><span class="fighter-tag aka-tag">AKA</span> ${v1 ? esc(v1.name) + ' (' + esc(v1.club) + ')' : 'Várakozik...'}</span> vs. <strong><span class="fighter-tag shiro-tag">SHIRO</span> ${v2 ? esc(v2.name) + ' (' + esc(v2.club) + ')' : 'Várakozik...'}</strong>`;
 
         html += `<tr style="${m.isFinished ? 'opacity:0.55;background:#F3F0EA;' : ''}">
-            <td><strong>#${m.matchOrder}</strong></td>
-            <td>${kat ? kat.name : ''}${kataCimke}</td>
+            <td><strong>#${Number(m.matchOrder) || 0}</strong></td>
+            <td>${kat ? esc(kat.name) : ''}${kataCimke}</td>
             <td>${parositas}</td>
             <td>${m.isFinished ? `<span style="color:#52525B;font-weight:bold;">${TatamiMaster.icon('check', 14)} Lezajlott</span>` : `<span style="background:#18181B;color:#FFFFFF;padding:3px 9px;border-radius:4px;font-weight:bold;font-size:0.8rem;">${TatamiMaster.icon('megaphone', 13)} Szólítandó</span>`}</td>
         </tr>`;

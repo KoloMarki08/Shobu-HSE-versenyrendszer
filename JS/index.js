@@ -87,12 +87,16 @@ async function versenyekBetoltese() {
                 : 0;
 
             let extra = mellekletek[v.name] || {};
-            let plakatThumb = extra.plakat
-                ? `<img src="${extra.plakat}" alt="Plakát" onclick="mutatPlakatNagyban('${(v.name || '').replace(/'/g, "")}')" style="width:66px;height:90px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #CFC9BC;flex-shrink:0;" title="Kattints a plakát nagyításához!">`
+            let safePlakat = TatamiMaster.sanitizeMediaUrl(extra.plakat);
+            let safeKiiras = TatamiMaster.sanitizeMediaUrl(extra.kiiras, true);
+            let safeNameAttr = TatamiMaster.escapeHtml((v.name || '').replace(/['"\\]/g, ''));
+
+            let plakatThumb = safePlakat
+                ? `<img src="${safePlakat}" alt="Plakát" onclick="mutatPlakatNagyban('${safeNameAttr}')" style="width:66px;height:90px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #CFC9BC;flex-shrink:0;" title="Kattints a plakát nagyításához!">`
                 : '';
 
-            let kiirasGomb = extra.kiiras
-                ? `<a href="${extra.kiiras}" download="${extra.kiirasNev || 'Versenykiiras.pdf'}" class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem;">${TatamiMaster.icon('file', 14)} Kiírás letöltése</a>`
+            let kiirasGomb = safeKiiras
+                ? `<a href="${safeKiiras}" download="${TatamiMaster.escapeHtml(extra.kiirasNev || 'Versenykiiras.pdf')}" class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem;">${TatamiMaster.icon('file', 14)} Kiírás letöltése</a>`
                 : '';
 
             let autoBadgeHtml = isAutoAktiv
@@ -113,11 +117,11 @@ async function versenyekBetoltese() {
                             <small style="color: #52525B; display: block; margin-bottom: 8px;">${TatamiMaster.icon('calendar', 13)} ${datumSzoveg}${szervezoSzoveg}</small>
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 ${kiirasGomb}
-                                ${extra.plakat ? `<button class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem;" onclick="mutatPlakatNagyban('${(v.name || '').replace(/'/g, "")}')">${TatamiMaster.icon('image', 14)} Plakát</button>` : ''}
+                                ${safePlakat ? `<button class="btn btn-outline" style="padding:5px 10px;font-size:0.78rem;" onclick="mutatPlakatNagyban('${safeNameAttr}')">${TatamiMaster.icon('image', 14)} Plakát</button>` : ''}
                             </div>
                         </div>
                     </div>
-                    <button class="btn btn-outline-blue" style="font-weight: 700; flex: 1 0 auto; justify-content: center; padding: 9px 14px; font-size: 0.85rem;" onclick="versenyMegnyitasa(${v.id}, '${(v.name || '').replace(/'/g, "")}')">
+                    <button class="btn btn-outline-blue" style="font-weight: 700; flex: 1 0 auto; justify-content: center; padding: 9px 14px; font-size: 0.85rem;" onclick="versenyMegnyitasa(${Number(v.id) || 0}, '${safeNameAttr}')">
                         <span>Élő Követés</span>
                         ${TatamiMaster.icon('arrow-right', 15)}
                     </button>
@@ -137,12 +141,13 @@ function versenyMegnyitasa(id, nev) {
 
 function mutatPlakatNagyban(versenyNev) {
     const extra = TatamiMaster.lekerVersenyMellekletek()[versenyNev];
-    if (!extra || !extra.plakat) return;
+    const safePlakat = extra ? TatamiMaster.sanitizeMediaUrl(extra.plakat) : '';
+    if (!safePlakat) return;
 
     const modal = document.createElement('div');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(24,24,27,0.86);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;';
     modal.innerHTML = `
-        <img src="${extra.plakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
+        <img src="${safePlakat}" style="max-width:90%;max-height:82vh;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,0.8);">
         <button class="btn btn-outline" style="margin-top:15px;padding:10px 24px;" onclick="this.parentElement.remove()">${TatamiMaster.icon('x', 16)} Bezárás</button>
     `;
     document.body.appendChild(modal);

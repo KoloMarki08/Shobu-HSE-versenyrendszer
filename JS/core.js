@@ -1,21 +1,39 @@
 const TatamiMaster = {
     API_URL: (function() {
+        const isLocalOrPrivateHost = (h) => {
+            const hn = String(h || '').toLowerCase();
+            if (hn === 'localhost' || hn === '127.0.0.1' || hn === '::1' || hn === '[::1]') return true;
+            return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(hn);
+        };
         try {
             let overrideApi = null;
             try {
                 const params = new URLSearchParams(window.location.search || '');
-                overrideApi = params.get('api') || (window.sessionStorage && sessionStorage.getItem('tatamiApiUrlOverride'));
-                if (overrideApi && window.sessionStorage) {
-                    sessionStorage.setItem('tatamiApiUrlOverride', overrideApi);
+                const rawOverride = params.get('api') || (window.sessionStorage && sessionStorage.getItem('tatamiApiUrlOverride'));
+                if (rawOverride) {
+                    const parsed = new URL(rawOverride, window.location.origin);
+                    const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+                    const sameOrigin = parsed.origin === window.location.origin;
+                    const devLocalAllowed = isLocalOrPrivateHost(window.location.hostname) &&
+                        (isLocalOrPrivateHost(parsed.hostname) || parsed.hostname === window.location.hostname);
+                    if (isHttp && (sameOrigin || devLocalAllowed)) {
+                        overrideApi = parsed.href;
+                        if (window.sessionStorage) {
+                            sessionStorage.setItem('tatamiApiUrlOverride', overrideApi);
+                        }
+                    } else if (window.sessionStorage) {
+                        sessionStorage.removeItem('tatamiApiUrlOverride');
+                    }
                 }
-            } catch (storageErr) {}
+            } catch (storageErr) {
+                try { if (window.sessionStorage) sessionStorage.removeItem('tatamiApiUrlOverride'); } catch (e2) {}
+            }
             if (overrideApi) {
                 return overrideApi.replace(/\/+$/, '');
             }
             const host = window.location.hostname;
             if (host && host !== 'localhost' && host !== '127.0.0.1') {
-                const isPrivateLanIp = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host);
-                if (isPrivateLanIp) {
+                if (isLocalOrPrivateHost(host)) {
                     const proto = window.location.protocol === 'https:' ? 'https:' : 'http:';
                     const port = proto === 'https:' ? '7045' : '5008';
                     return `${proto}//${host}:${port}/api`;
@@ -356,6 +374,9 @@ const TatamiMaster = {
             this._alkalmazMegosztottAllapotHelyben('dijatadoAllapot', snap.shared.dijatadoAllapot);
             this._alkalmazMegosztottAllapotHelyben('versenyBeallitasok', snap.shared.versenyBeallitasok);
             this._alkalmazMegosztottAllapotHelyben('versenyzoExtraAdatok', snap.shared.versenyzoExtraAdatok);
+            if (snap.shared.tatamiKlubSablonok_v1 !== undefined) {
+                this._alkalmazMegosztottAllapotHelyben('tatamiKlubSablonok_v1', snap.shared.tatamiKlubSablonok_v1);
+            }
         }
 
         // Élő Tatami eredményjelzők szinkronizálása
@@ -430,6 +451,9 @@ const TatamiMaster = {
                 try {
                     const snap = JSON.parse(e.data);
                     this._alkalmazBejovoSnapshot(snap);
+                    if (this.lekerAuthToken()) {
+                        this.szinkronizalLiveSnapshotCsendben(true);
+                    }
                 } catch (err) {}
             });
 
@@ -493,9 +517,12 @@ const TatamiMaster = {
         }
     },
 
-    szinkronizalLiveSnapshotCsendben: async function() {
+    szinkronizalLiveSnapshotCsendben: async function(forceFull = false) {
         try {
-            const res = await fetch(`${this.API_URL}/LiveArena/snapshot?sinceVersion=${this._liveVersion || 0}`);
+            const since = forceFull ? 0 : (this._liveVersion || 0);
+            const token = this.lekerAuthToken();
+            const opts = token ? { headers: this.epitsAuthHeaders() } : undefined;
+            const res = await fetch(`${this.API_URL}/LiveArena/snapshot?sinceVersion=${since}`, opts);
             if (!res.ok) return;
             const snap = await res.json();
             if (snap && snap.changed) {
@@ -1636,6 +1663,22 @@ const TatamiMaster = {
             .replace(/'/g, '&#039;');
     },
 
+    sanitizeMediaUrl: function(url, allowDataDocs = false) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        if (/[\u0000-\u001f\u007f"'<>\\]/.test(raw)) return '';
+        if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+            return raw.replace(/\s+/g, '');
+        }
+        if (allowDataDocs && /^data:application\/(?:pdf|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document);base64,[A-Za-z0-9+/=\s]+$/i.test(raw)) {
+            return raw.replace(/\s+/g, '');
+        }
+        if (/^https?:\/\/[^\s"'<>]+$/i.test(raw)) {
+            return this.escapeHtml(raw);
+        }
+        return '';
+    },
+
     sanitizePayload: function(obj) {
         if (!obj || typeof obj !== 'object') return obj;
         const tiszta = Array.isArray(obj) ? [] : {};
@@ -2382,6 +2425,9 @@ const TatamiMaster = {
         if (token) {
             headers['Authorization'] = 'Bearer ' + token;
             headers['X-Tatami-Token'] = token;
+            try {
+                headers['X-Tatami-Tournament-Id'] = String(this.lekerAktualisVersenyId() || 1);
+            } catch (e) {}
         }
         return headers;
     },
@@ -2475,7 +2521,15 @@ const TatamiMaster = {
                         valtozott = true;
                     }
                 }
-                if (valtozott) this.mentVersenyAdatMap(map);
+                if (valtozott) {
+                    const user = this.lekerBejelentkezes();
+                    const role = (user && user.role) ? String(user.role).toUpperCase() : '';
+                    if (role === 'ADMIN' || role === 'JUDGE' || role === 'BIRO') {
+                        this.mentVersenyAdatMap(map);
+                    } else {
+                        try { localStorage.setItem('tatamiVersenyAdatMap', JSON.stringify(map)); } catch (e) {}
+                    }
+                }
 
                 return adatok.filter(elem => {
                     const elemVersenyId = parseInt(map[alapVegpont][String(elem.id)]) || alapId;
@@ -2663,13 +2717,14 @@ const TatamiMaster = {
     ellenorizJogosultsag: function() {
         const utvonal = window.location.pathname.toLowerCase();
         const user = this.lekerBejelentkezes();
+        const role = (user && user.role) ? String(user.role).toUpperCase() : '';
 
         if (utvonal.includes('admin.html') || utvonal.includes('kategoriak.html') || utvonal.includes('kiemeles.html')) {
-            if (!user || user.role.toUpperCase() !== 'ADMIN') {
+            if (!user || role !== 'ADMIN') {
                 window.location.href = '../index.html?login=1';
             }
-        } else if (utvonal.includes('biroi_panel.html')) {
-            if (!user || (user.role.toUpperCase() !== 'ADMIN' && user.role.toUpperCase() !== 'JUDGE' && user.role.toUpperCase() !== 'BIRO')) {
+        } else if (utvonal.includes('biroi_panel.html') || utvonal.includes('nevezes.html')) {
+            if (!user || (role !== 'ADMIN' && role !== 'JUDGE' && role !== 'BIRO')) {
                 window.location.href = '../index.html?login=1';
             }
         }
@@ -2811,7 +2866,7 @@ const TatamiMaster = {
                 for (let b = 0; b < 5; b++) {
                     const p = (item.pontok && item.pontok[b] !== undefined && item.pontok[b] !== null) ? item.pontok[b] : '-';
                     const st = (b === item.minIdx || b === item.maxIdx) ? 'text-decoration: line-through; color: #A1A1AA;' : 'font-weight: 700; color: #18181B;';
-                    tHtml += `<td style="${st}">${p}</td>`;
+                    tHtml += `<td style="${st}">${this.escapeHtml(String(p))}</td>`;
                 }
 
                 tHtml += `<td style="color: #71717A;">${item.kesz ? Number(item.minErtek).toFixed(1) : '-'}</td>`;
@@ -2821,7 +2876,7 @@ const TatamiMaster = {
                     ? `<span style="background:#990000;color:white;padding:3px 8px;border-radius:4px;font-weight:700;display:inline-flex;align-items:center;gap:4px;">${this.icon('alert', 13)} ÚJRAKATÁZÁS!</span>`
                     : (item.kesz
                         ? `<span style="color:#18181B;font-weight:700;display:inline-flex;align-items:center;gap:4px;">${this.icon('check', 14)} Értékelve</span>`
-                        : `<span style="color:#52525B;display:inline-flex;align-items:center;gap:4px;">${this.icon('clock', 13)} Rajtszám: #${item.meccs.matchOrder}</span>`)}</td>`;
+                        : `<span style="color:#52525B;display:inline-flex;align-items:center;gap:4px;">${this.icon('clock', 13)} Rajtszám: #${Number(item.meccs.matchOrder) || 0}</span>`)}</td>`;
                 tHtml += '</tr>';
             }
             tHtml += '</table></div>';
@@ -3049,8 +3104,9 @@ const TatamiMaster = {
             ? `<div style="position:absolute;top:0;left:0;right:0;height:14px;background:linear-gradient(90deg, ${kiemelesSzin} 0%, ${kiemelesSzin} 35%, ${szovegSzin} 35%, ${szovegSzin} 100%);"></div>`
             : '';
 
-        const bgImgHtml = isEgyeniHatter
-            ? `<img src="${s.hatterKep}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:0;pointer-events:none;">`
+        const safeHatterKep = isEgyeniHatter ? this.sanitizeMediaUrl(s.hatterKep) : '';
+        const bgImgHtml = safeHatterKep
+            ? `<img src="${safeHatterKep}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:0;pointer-events:none;">`
             : '';
 
         const headerHtml = mutasKeret
@@ -3676,7 +3732,10 @@ const TatamiMaster = {
     // =========================================================
     epitsCsvSzoveg: function(fejlecTomb, sorokTomb) {
         const escCsv = (val) => {
-            const s = (val === null || val === undefined) ? '' : String(val);
+            let s = (val === null || val === undefined) ? '' : String(val);
+            if (/^[=+\-@\t\r]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) {
+                s = "'" + s;
+            }
             if (s.includes(';') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
                 return '"' + s.replace(/"/g, '""') + '"';
             }

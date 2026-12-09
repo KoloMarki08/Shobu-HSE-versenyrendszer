@@ -226,15 +226,44 @@ namespace Versenyrendszer.Services
 
         private static bool IsPrivateOrLoopbackAddress(IPAddress ip)
         {
-            if (IPAddress.IsLoopback(ip)) return true;
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal) return true;
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            if (IPAddress.IsLoopback(ip) ||
+                ip.Equals(IPAddress.Any) ||
+                ip.Equals(IPAddress.IPv6Any) ||
+                ip.Equals(IPAddress.IPv6None) ||
+                ip.IsIPv6LinkLocal ||
+                ip.IsIPv6SiteLocal ||
+                ip.IsIPv6Multicast ||
+                ip.IsIPv6Teredo)
+            {
+                return true;
+            }
+
+            if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                var b6 = ip.GetAddressBytes();
+                // Unique Local IPv6 (fc00::/7)
+                if ((b6[0] & 0xFE) == 0xFC) return true;
+                // IPv4-compatible / reserved ::/96
+                if (b6.Take(12).All(x => x == 0)) return true;
+                return false;
+            }
+
             if (ip.AddressFamily == AddressFamily.InterNetwork)
             {
                 var b = ip.GetAddressBytes();
                 if (b[0] == 0 || b[0] == 10 || b[0] == 127) return true;
+                if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true; // CGNAT 100.64.0.0/10
                 if (b[0] == 169 && b[1] == 254) return true;
                 if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+                if (b[0] == 192 && b[1] == 0 && b[2] == 0) return true;
                 if (b[0] == 192 && b[1] == 168) return true;
+                if (b[0] == 198 && (b[1] == 18 || b[1] == 19)) return true;
+                if (b[0] >= 224) return true;
             }
             return false;
         }
@@ -491,7 +520,7 @@ namespace Versenyrendszer.Services
                 return await TrySendDirectToMxAsync(settings, cleanTo, cleanSubject, htmlBody);
             }
 
-            // 3. Külső hitelesített SMTP szerver SSRF-védelemmel (privát/loopback IP-k és nem-SMTP portok kizárása)
+            // 3. Külső hitelesített SMTP szerver SSRF-védelemmel (IPv4/IPv6 szűrés + közvetlen IP csatlakozás DNS-rebinding TOCTOU nélkül)
             try
             {
                 if (!AllowedExternalSmtpPorts.Contains(settings.SmtpPort))
@@ -499,44 +528,143 @@ namespace Versenyrendszer.Services
                     return (false, "Nem engedélyezett külső SMTP port.");
                 }
 
-                var resolvedIps = await Dns.GetHostAddressesAsync(settings.SmtpHost);
-                if (resolvedIps.Length == 0 || resolvedIps.Any(IsPrivateOrLoopbackAddress))
+                IPAddress[] resolvedIps;
+                if (IPAddress.TryParse(settings.SmtpHost.Trim(), out var literalIp))
+                {
+                    resolvedIps = new[] { literalIp };
+                }
+                else
+                {
+                    resolvedIps = await Dns.GetHostAddressesAsync(settings.SmtpHost);
+                }
+
+                var allowedIps = resolvedIps
+                    .Where(ip => !IsPrivateOrLoopbackAddress(ip))
+                    .Select(ip => ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)
+                    .ToArray();
+
+                if (resolvedIps.Length == 0 || allowedIps.Length == 0 || resolvedIps.Any(IsPrivateOrLoopbackAddress))
                 {
                     return (false, "Külső SMTP kiszolgáló nem mutathat belső hálózati címre.");
                 }
 
-                using var message = new MailMessage();
-                message.From = new MailAddress(settings.FromEmail, settings.FromName, Encoding.UTF8);
-                message.To.Add(new MailAddress(cleanTo));
+                var targetIp = allowedIps[0];
+                var mimePayload = BuildMimeMessage(settings, cleanTo, cleanSubject, htmlBody);
 
-                if (IsLikelyEmail(settings.ReplyToEmail))
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(9));
+                using var tcp = new TcpClient(targetIp.AddressFamily);
+                await tcp.ConnectAsync(targetIp, settings.SmtpPort, cts.Token);
+
+                Stream activeStream = tcp.GetStream();
+                if (settings.UseSsl && settings.SmtpPort == 465)
                 {
-                    message.ReplyToList.Add(new MailAddress(settings.ReplyToEmail.Trim()));
+                    var implicitTls = new SslStream(activeStream, leaveInnerStreamOpen: false);
+                    await implicitTls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = settings.SmtpHost
+                    }, cts.Token);
+                    activeStream = implicitTls;
                 }
 
-                message.Subject = cleanSubject;
-                message.SubjectEncoding = Encoding.UTF8;
-                message.HeadersEncoding = Encoding.UTF8;
-                message.Body = htmlBody;
-                message.BodyEncoding = Encoding.UTF8;
-                message.IsBodyHtml = true;
+                var reader = new StreamReader(activeStream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                var writer = new StreamWriter(activeStream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
 
-                using var client = new SmtpClient(settings.SmtpHost, settings.SmtpPort)
+                var greeting = await ReadSmtpResponseAsync(reader, cts.Token);
+                if (greeting.Code != 220)
                 {
-                    DeliveryMethod = SmtpDeliveryMethod.Network,
-                    EnableSsl = settings.UseSsl,
-                    Timeout = 8000
-                };
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                await writer.WriteLineAsync("EHLO mail.tatamimaster.hu");
+                var ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
+                if (ehlo.Code != 250)
+                {
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                if (settings.UseSsl && settings.SmtpPort != 465)
+                {
+                    if (!ehlo.FullText.Contains("STARTTLS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
+                    await writer.WriteLineAsync("STARTTLS");
+                    var tlsResp = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (tlsResp.Code != 220)
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
+
+                    var startTlsStream = new SslStream(activeStream, leaveInnerStreamOpen: false);
+                    await startTlsStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = settings.SmtpHost
+                    }, cts.Token);
+
+                    activeStream = startTlsStream;
+                    reader = new StreamReader(activeStream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                    writer = new StreamWriter(activeStream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+
+                    await writer.WriteLineAsync("EHLO mail.tatamimaster.hu");
+                    ehlo = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (ehlo.Code != 250)
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
+                }
 
                 if (!string.IsNullOrWhiteSpace(settings.SmtpUsername) && !string.IsNullOrEmpty(settings.SmtpPassword))
                 {
-                    client.UseDefaultCredentials = false;
-                    client.Credentials = new NetworkCredential(settings.SmtpUsername, settings.SmtpPassword);
+                    await writer.WriteLineAsync("AUTH LOGIN");
+                    var authPrompt = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (authPrompt.Code != 334)
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
+
+                    await writer.WriteLineAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(settings.SmtpUsername)));
+                    var passPrompt = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (passPrompt.Code != 334)
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
+
+                    await writer.WriteLineAsync(Convert.ToBase64String(Encoding.UTF8.GetBytes(settings.SmtpPassword)));
+                    var authRes = await ReadSmtpResponseAsync(reader, cts.Token);
+                    if (authRes.Code != 235)
+                    {
+                        return (false, "Az e-mail küldés nem sikerült.");
+                    }
                 }
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(9));
-                await client.SendMailAsync(message, cts.Token);
-                Console.WriteLine($"[EMAIL ELKÜLDVE - SMTP]: {settings.FromEmail} -> {cleanTo} ({cleanSubject})");
+                await writer.WriteLineAsync($"MAIL FROM:<{settings.FromEmail}>");
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 250)
+                {
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                await writer.WriteLineAsync($"RCPT TO:<{cleanTo}>");
+                var rcptResp = await ReadSmtpResponseAsync(reader, cts.Token);
+                if (rcptResp.Code != 250 && rcptResp.Code != 251)
+                {
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                await writer.WriteLineAsync("DATA");
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 354)
+                {
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                await writer.WriteAsync(mimePayload + ".\r\n");
+                await writer.FlushAsync();
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 250)
+                {
+                    return (false, "Az e-mail küldés nem sikerült.");
+                }
+
+                try { await writer.WriteLineAsync("QUIT"); } catch { }
+                Console.WriteLine($"[EMAIL ELKÜLDVE - SMTP ({targetIp})]: {settings.FromEmail} -> {cleanTo} ({cleanSubject})");
                 return (true, "E-mail sikeresen elküldve.");
             }
             catch (Exception ex)
