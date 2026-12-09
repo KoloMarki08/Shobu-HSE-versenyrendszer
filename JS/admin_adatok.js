@@ -1342,19 +1342,32 @@ async function hozzadVersenyzo() {
     }
 
     const nev = document.getElementById('ujVersenyzoNev').value.trim();
-    const klub = document.getElementById('ujVersenyzoKlub').value.trim() || "Shobu HSE";
-    const ov = document.getElementById('ujVersenyzoOv').value.trim() || "10. kyu";
-    const suly = parseInt(document.getElementById('ujVersenyzoSuly').value) || 60;
-    const nyersSzul = lekerAdminUrlapSzulErtek() || '2008';
-    const szulNorm = TatamiMaster.normalizalSzulDatum(nyersSzul);
-    const szulEv = szulNorm.birthYear || 2008;
-    const szulDatum = szulNorm.hasFullDate ? szulNorm.birthDate : '';
-    const nem = document.getElementById('ujVersenyzoNem')?.value || '';
+    const klub = document.getElementById('ujVersenyzoKlub').value.trim();
+    const ov = document.getElementById('ujVersenyzoOv').value.trim();
+    const sulyRaw = document.getElementById('ujVersenyzoSuly').value.trim();
+    const suly = parseInt(sulyRaw, 10);
+    const szulDatumRaw = (document.getElementById('ujVersenyzoSzulDatum')?.value || '').trim();
+    const nem = (document.getElementById('ujVersenyzoNem')?.value || '').trim();
 
-    if (!nev) {
-        TatamiMaster.toast("Add meg a versenyző nevét!", "figyelem");
+    if (!nev || !klub || !ov || !sulyRaw || isNaN(suly) || suly <= 0 || !szulDatumRaw || !nem) {
+        const hianyzok = [];
+        if (!nev) hianyzok.push('Teljes név');
+        if (!klub) hianyzok.push('Klub / Egyesület');
+        if (!ov) hianyzok.push('Övfokozat');
+        if (!sulyRaw || isNaN(suly) || suly <= 0) hianyzok.push('Súly (kg)');
+        if (!szulDatumRaw) hianyzok.push('Születési dátum');
+        if (!nem) hianyzok.push('Nem');
+        TatamiMaster.toast(`Minden mező kitöltése kötelező! Hiányzik: ${hianyzok.join(', ')}.`, "figyelem");
         return;
     }
+
+    const szulNorm = TatamiMaster.normalizalSzulDatum(szulDatumRaw);
+    if (!szulNorm.hasFullDate || !szulNorm.birthYear) {
+        TatamiMaster.toast("Adj meg érvényes születési dátumot (Év-Hónap-Nap)!", "figyelem");
+        return;
+    }
+    const szulEv = szulNorm.birthYear;
+    const szulDatum = szulNorm.birthDate;
 
     const kijeloltKatIdk = Array.from(document.querySelectorAll('.admin-uj-kat-cb:checked')).map(cb => parseInt(cb.value));
 
@@ -1372,7 +1385,11 @@ async function hozzadVersenyzo() {
         }
 
         document.getElementById('ujVersenyzoNev').value = '';
+        document.getElementById('ujVersenyzoKlub').value = '';
+        document.getElementById('ujVersenyzoOv').value = '';
         document.getElementById('ujVersenyzoSuly').value = '';
+        const nemEl = document.getElementById('ujVersenyzoNem');
+        if (nemEl) nemEl.value = '';
         const szulDatumEl = document.getElementById('ujVersenyzoSzulDatum');
         if (szulDatumEl) szulDatumEl.value = '';
         const szulEvEl = document.getElementById('ujVersenyzoSzulEv');

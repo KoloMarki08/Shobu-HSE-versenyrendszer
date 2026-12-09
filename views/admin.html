@@ -283,29 +283,29 @@
                     <div class="admin-form-grid">
                         <div class="admin-field-group admin-col-3">
                             <label class="admin-field-label" for="ujVersenyzoNev">Teljes név *</label>
-                            <input type="text" id="ujVersenyzoNev" placeholder="Pl. Kovács Bence" class="input-field">
+                            <input type="text" id="ujVersenyzoNev" placeholder="Pl. Kovács Bence" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-3">
-                            <label class="admin-field-label" for="ujVersenyzoKlub">Klub / Egyesület</label>
-                            <input type="text" id="ujVersenyzoKlub" placeholder="Pl. Shobu HSE" class="input-field">
+                            <label class="admin-field-label" for="ujVersenyzoKlub">Klub / Egyesület *</label>
+                            <input type="text" id="ujVersenyzoKlub" placeholder="Pl. Shobu HSE" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-2">
-                            <label class="admin-field-label" for="ujVersenyzoOv">Övfokozat</label>
-                            <input type="text" id="ujVersenyzoOv" placeholder="Pl. 4. kyu" class="input-field">
+                            <label class="admin-field-label" for="ujVersenyzoOv">Övfokozat *</label>
+                            <input type="text" id="ujVersenyzoOv" placeholder="Pl. 4. kyu" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-1">
-                            <label class="admin-field-label" for="ujVersenyzoSuly">Súly (kg)</label>
-                            <input type="number" id="ujVersenyzoSuly" placeholder="65" class="input-field" oninput="frissitAdminKategoriaAjanlas()">
+                            <label class="admin-field-label" for="ujVersenyzoSuly">Súly (kg) *</label>
+                            <input type="number" id="ujVersenyzoSuly" placeholder="65" min="10" max="250" class="input-field" oninput="frissitAdminKategoriaAjanlas()" required>
                         </div>
                         <div class="admin-field-group admin-col-2">
                             <label class="admin-field-label" for="ujVersenyzoSzulDatum">Születési dátum *</label>
-                            <input type="date" id="ujVersenyzoSzulDatum" class="input-field" oninput="szinkronizalAdminSzulDatum()" onchange="szinkronizalAdminSzulDatum()">
+                            <input type="date" id="ujVersenyzoSzulDatum" class="input-field" oninput="szinkronizalAdminSzulDatum()" onchange="szinkronizalAdminSzulDatum()" required>
                             <input type="hidden" id="ujVersenyzoSzulEv" value="">
                         </div>
                         <div class="admin-field-group admin-col-1">
-                            <label class="admin-field-label" for="ujVersenyzoNem">Nem</label>
-                            <select id="ujVersenyzoNem" class="input-field" onchange="frissitAdminKategoriaAjanlas()">
-                                <option value="">Mind</option>
+                            <label class="admin-field-label" for="ujVersenyzoNem">Nem *</label>
+                            <select id="ujVersenyzoNem" class="input-field" onchange="frissitAdminKategoriaAjanlas()" required>
+                                <option value="">-- Válassz --</option>
                                 <option value="Férfi">Férfi</option>
                                 <option value="Női">Női</option>
                             </select>
@@ -879,7 +879,7 @@
     <script src="../JS/core.js?v=20261209_2fa2"></script>
     <script src="../JS/auth.js?v=20261124_v3"></script>
     <script src="../JS/tabs.js?v=20261124_v3"></script>
-    <script src="../JS/admin_adatok.js?v=20261209_2fa1"></script>
+    <script src="../JS/admin_adatok.js?v=20261209_req1"></script>
 </body>
 
 </html>

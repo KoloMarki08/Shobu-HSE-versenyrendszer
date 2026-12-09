@@ -184,14 +184,14 @@
                         1. Új versenyző regisztrálása (Több kategória is bepipálható egyszerre):
                     </strong>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center;">
-                        <input type="text" id="coachUjNev" placeholder="Versenyző neve (pl. Nagy Ádám)" class="input-field" style="flex: 1.5; min-width: 180px;">
-                        <input type="text" id="coachUjKlub" placeholder="Klub (pl. Shobu HSE)" class="input-field" style="flex: 1; min-width: 150px;">
-                        <input type="text" id="coachUjOv" placeholder="Öv (pl. 4. kyu)" class="input-field" style="max-width: 120px;">
-                        <input type="number" id="coachUjSuly" placeholder="Súly (kg)" class="input-field" style="max-width: 110px;" oninput="frissitCoachKategoriaAjanlas()">
-                        <input type="date" id="coachUjSzulDatum" title="Születési dátum (Év-Hónap-Nap)" class="input-field" style="max-width: 170px;" oninput="szinkronizalCoachSzulDatum()" onchange="szinkronizalCoachSzulDatum()">
+                        <input type="text" id="coachUjNev" placeholder="Versenyző neve * (pl. Nagy Ádám)" class="input-field" style="flex: 1.5; min-width: 180px;" required>
+                        <input type="text" id="coachUjKlub" placeholder="Klub * (pl. Shobu HSE)" class="input-field" style="flex: 1; min-width: 150px;" required>
+                        <input type="text" id="coachUjOv" placeholder="Övfokozat * (pl. 4. kyu)" class="input-field" style="max-width: 140px;" required>
+                        <input type="number" id="coachUjSuly" placeholder="Súly (kg) *" min="10" max="250" class="input-field" style="max-width: 115px;" oninput="frissitCoachKategoriaAjanlas()" required>
+                        <input type="date" id="coachUjSzulDatum" title="Születési dátum * (Év-Hónap-Nap)" class="input-field" style="max-width: 170px;" oninput="szinkronizalCoachSzulDatum()" onchange="szinkronizalCoachSzulDatum()" required>
                         <input type="hidden" id="coachUjSzulEv" value="">
-                        <select id="coachUjNem" class="input-field" style="max-width: 150px;" onchange="frissitCoachKategoriaAjanlas()">
-                            <option value="">Nem (Auto)</option>
+                        <select id="coachUjNem" class="input-field" style="max-width: 150px;" onchange="frissitCoachKategoriaAjanlas()" required>
+                            <option value="">-- Nem * --</option>
                             <option value="Férfi">Férfi / Fiú</option>
                             <option value="Női">Női / Lány</option>
                         </select>
@@ -324,6 +324,6 @@
 
     <script src="../JS/core.js?v=20261209_2fa2"></script>
     <script src="../JS/auth.js?v=20261124_v1"></script>
-    <script src="../JS/audience.js?v=20261209_2fa1"></script>
+    <script src="../JS/audience.js?v=20261209_req1"></script>
 </body>
 </html>
