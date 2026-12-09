@@ -49,6 +49,10 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>
                 QR-Plakát
             </button>
+            <button type="button" id="btnAdminSecurity2fa" class="btn btn-outline" onclick="TatamiMaster.nyitKetlepcsosBiztonsagModal()" title="Face ID, Ujjlenyomat és Kétlépcsős azonosítás kezelése">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                Face ID / 2FA
+            </button>
 
             <!-- További állomások és adatbázis műveletek letisztult menüben -->
             <details class="tm-header-menu" id="adminHeaderToolsMenu">
@@ -116,6 +120,9 @@
                 </button>
             </div>
         </div>
+
+        <!-- ADMIN 2FA BIZTONSÁGI JAVASLAT -->
+        <div id="adminTwoFactorBanner" class="pro-card" style="display:none;padding:12px 18px;margin-bottom:14px;border:1.5px solid #18181B;background:#FAF8F5;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
 
         <!-- ELBÍRÁLÁSRA VÁRÓ EDZŐI REGISZTRÁCIÓK FIGYELMEZTETŐ SÁV -->
         <div id="pendingCoachAlertBanner" class="pro-card" style="display:none;padding:12px 18px;margin-bottom:16px;border:1.5px solid #990000;background:#FAF5F5;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
@@ -869,10 +876,10 @@
 
     </main>
 
-    <script src="../JS/core.js?v=20261124_v3"></script>
+    <script src="../JS/core.js?v=20261209_2fa2"></script>
     <script src="../JS/auth.js?v=20261124_v3"></script>
     <script src="../JS/tabs.js?v=20261124_v3"></script>
-    <script src="../JS/admin_adatok.js?v=20261124_v3"></script>
+    <script src="../JS/admin_adatok.js?v=20261209_2fa1"></script>
 </body>
 
 </html>

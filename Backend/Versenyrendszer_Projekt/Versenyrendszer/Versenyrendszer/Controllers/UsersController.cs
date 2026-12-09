@@ -16,6 +16,8 @@ namespace Versenyrendszer.Controllers
         private readonly AppDbContext _context;
         private readonly AuthService _auth;
         private readonly EmailService _emailService;
+        private readonly WebAuthnService _webAuthn;
+        private readonly IWebHostEnvironment _env;
 
         public sealed class LoginDto
         {
@@ -55,11 +57,18 @@ namespace Versenyrendszer.Controllers
             public string? ToEmail { get; set; }
         }
 
-        public UsersController(AppDbContext context, AuthService auth, EmailService emailService)
+        public UsersController(
+            AppDbContext context,
+            AuthService auth,
+            EmailService emailService,
+            WebAuthnService webAuthn,
+            IWebHostEnvironment env)
         {
             _context = context;
             _auth = auth;
             _emailService = emailService;
+            _webAuthn = webAuthn;
+            _env = env;
         }
 
         private static async Task<bool> VerifyExternalHCaptchaIfConfiguredAsync(string? captchaToken, string remoteIp)
@@ -112,7 +121,8 @@ namespace Versenyrendszer.Controllers
                     degree = u.Degree ?? string.Empty,
                     ikoMembership = u.IkoMembership ?? string.Empty,
                     rejectionReason = u.RejectionReason ?? string.Empty,
-                    registeredAt = u.RegisteredAt ?? string.Empty
+                    registeredAt = u.RegisteredAt ?? string.Empty,
+                    twoFactorEnabled = u.TwoFactorEnabled
                 })
                 .ToListAsync();
 
@@ -202,8 +212,52 @@ namespace Versenyrendszer.Controllers
                 });
             }
 
-            var token = _auth.CreateToken(user);
             var displayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName;
+
+            if (user.TwoFactorEnabled && WebAuthnService.IsBiometricEligibleRole(normalizedRole))
+            {
+                var creds = await _context.WebAuthnCredentials
+                    .AsNoTracking()
+                    .Where(c => c.UserId == user.Id)
+                    .ToListAsync();
+                bool hasTotp = WebAuthnService.HasTotpConfigured(user);
+
+                if (creds.Count > 0 || hasTotp)
+                {
+                    object? mfaOptions = null;
+                    string mfaToken;
+                    if (creds.Count > 0)
+                    {
+                        mfaOptions = _webAuthn.CreateTwoFactorLoginOptions(
+                            HttpContext,
+                            _env.IsDevelopment(),
+                            user,
+                            creds,
+                            out mfaToken);
+                    }
+                    else
+                    {
+                        mfaToken = _webAuthn.IssueMfaSessionOnly(HttpContext, _env.IsDevelopment(), user);
+                    }
+
+                    return Ok(new
+                    {
+                        requiresTwoFactor = true,
+                        mfaToken,
+                        username = user.Username,
+                        displayName,
+                        role = normalizedRole,
+                        hasWebAuthn = creds.Count > 0,
+                        hasTotp,
+                        publicKey = mfaOptions,
+                        hasRecoveryCodes = WebAuthnService.CountRecoveryCodes(user) > 0
+                    });
+                }
+            }
+
+            var token = _auth.CreateToken(user);
+            int passkeyCount = await _context.WebAuthnCredentials.AsNoTracking().CountAsync(c => c.UserId == user.Id);
+            bool hasTotpActive = WebAuthnService.HasTotpConfigured(user);
             return Ok(new
             {
                 id = user.Id,
@@ -215,6 +269,9 @@ namespace Versenyrendszer.Controllers
                 degree = user.Degree ?? string.Empty,
                 role = normalizedRole,
                 approvalStatus,
+                twoFactorEnabled = user.TwoFactorEnabled && (passkeyCount > 0 || hasTotpActive),
+                totpEnabled = hasTotpActive,
+                passkeyCount,
                 token
             });
         }

@@ -44,6 +44,7 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<LiveArenaStateService>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddSingleton<EmailService>();
+builder.Services.AddSingleton<WebAuthnService>();
 builder.Services.AddOpenApi();
 
 bool isDevEnv = builder.Environment.IsDevelopment();
@@ -220,7 +221,12 @@ app.Use(async (context, next) =>
         bool isPublicAuthWrite = string.Equals(method, "POST", StringComparison.Ordinal) &&
                                  (path.Equals("/api/Users/login", StringComparison.OrdinalIgnoreCase) ||
                                   path.Equals("/api/Users/register", StringComparison.OrdinalIgnoreCase) ||
-                                  path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase));
+                                  path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase) ||
+                                  path.Equals("/api/WebAuthn/login/verify-2fa", StringComparison.OrdinalIgnoreCase) ||
+                                  path.Equals("/api/WebAuthn/login/verify-totp", StringComparison.OrdinalIgnoreCase) ||
+                                  path.Equals("/api/WebAuthn/login/verify-recovery", StringComparison.OrdinalIgnoreCase) ||
+                                  path.Equals("/api/WebAuthn/passkey/options", StringComparison.OrdinalIgnoreCase) ||
+                                  path.Equals("/api/WebAuthn/passkey/verify", StringComparison.OrdinalIgnoreCase));
 
         if (!isPublicRead && !isPublicAuthWrite)
         {
@@ -244,7 +250,12 @@ app.Use(async (context, next) =>
                 path.Equals("/api/Tatamis", StringComparison.OrdinalIgnoreCase) ||
                 path.StartsWith("/api/Tatamis/", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals("/api/Users", StringComparison.OrdinalIgnoreCase) ||
-                path.StartsWith("/api/Users/", StringComparison.OrdinalIgnoreCase);
+                path.StartsWith("/api/Users/", StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith("/api/WebAuthn/admin/", StringComparison.OrdinalIgnoreCase);
+
+            bool isBiometricSelfServiceEndpoint =
+                path.StartsWith("/api/WebAuthn/", StringComparison.OrdinalIgnoreCase) &&
+                !path.StartsWith("/api/WebAuthn/admin/", StringComparison.OrdinalIgnoreCase);
 
             bool isJudgeOrAdminEndpoint =
                 path.Equals("/api/Matches", StringComparison.OrdinalIgnoreCase) ||
@@ -269,6 +280,10 @@ app.Use(async (context, next) =>
             else if (isAdminEndpoint)
             {
                 allowed = caller.Role == "ADMIN";
+            }
+            else if (isBiometricSelfServiceEndpoint)
+            {
+                allowed = caller.Role == "ADMIN" || caller.Role == "COACH";
             }
             else if (isJudgeOrAdminEndpoint)
             {
@@ -303,6 +318,7 @@ app.Use(async (context, next) =>
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
                 !path.StartsWith("/api/LiveArena", StringComparison.OrdinalIgnoreCase) &&
                 !path.StartsWith("/api/Auth", StringComparison.OrdinalIgnoreCase) &&
+                !path.StartsWith("/api/WebAuthn", StringComparison.OrdinalIgnoreCase) &&
                 !path.Equals("/api/Users/login", StringComparison.OrdinalIgnoreCase))
             {
                 var liveArena = context.RequestServices.GetRequiredService<LiveArenaStateService>();

@@ -260,6 +260,24 @@ namespace Versenyrendszer.Services
                 "ALTER TABLE `Users` ADD COLUMN `IkoMembership` VARCHAR(128) NOT NULL DEFAULT ''",
                 "ALTER TABLE `Users` ADD COLUMN `RejectionReason` VARCHAR(512) NOT NULL DEFAULT ''",
                 "ALTER TABLE `Users` ADD COLUMN `RegisteredAt` VARCHAR(64) NOT NULL DEFAULT ''",
+                "ALTER TABLE `Users` ADD COLUMN `TwoFactorEnabled` TINYINT(1) NOT NULL DEFAULT 0",
+                "ALTER TABLE `Users` ADD COLUMN `RecoveryCodesJson` VARCHAR(4096) NOT NULL DEFAULT ''",
+                "ALTER TABLE `Users` ADD COLUMN `TotpSecret` VARCHAR(512) NOT NULL DEFAULT ''",
+                @"CREATE TABLE IF NOT EXISTS `WebAuthnCredentials` (
+                    `Id` INT NOT NULL AUTO_INCREMENT,
+                    `UserId` INT NOT NULL,
+                    `CredentialId` VARCHAR(512) NOT NULL,
+                    `PublicKeySpki` VARCHAR(2048) NOT NULL,
+                    `Algorithm` INT NOT NULL DEFAULT -7,
+                    `SignCount` INT UNSIGNED NOT NULL DEFAULT 0,
+                    `DeviceName` VARCHAR(128) NOT NULL DEFAULT '',
+                    `Transports` VARCHAR(128) NOT NULL DEFAULT '',
+                    `CreatedAt` VARCHAR(64) NOT NULL DEFAULT '',
+                    `LastUsedAt` VARCHAR(64) NOT NULL DEFAULT '',
+                    PRIMARY KEY (`Id`),
+                    UNIQUE INDEX `IX_WebAuthnCredentials_CredentialId` (`CredentialId`),
+                    INDEX `IX_WebAuthnCredentials_UserId` (`UserId`)
+                )",
                 "CREATE INDEX `IX_Users_Username` ON `Users` (`Username`)",
                 "CREATE INDEX `IX_Users_Email` ON `Users` (`Email`)"
             };

@@ -130,6 +130,7 @@ function ellenorizEdzoiMod() {
     const regBtn = document.getElementById('audienceRegisterBtn');
     const logoutBtn = document.getElementById('audienceLogoutBtn');
     const adminBtn = document.getElementById('audienceAdminBtn');
+    const securityBtn = document.getElementById('audienceSecurityBtn');
 
     if (user && user.role) {
         const r = user.role.toUpperCase();
@@ -137,6 +138,7 @@ function ellenorizEdzoiMod() {
         if (regBtn) regBtn.style.display = 'none';
         if (logoutBtn) logoutBtn.style.display = 'inline-flex';
         if (adminBtn) adminBtn.style.display = r === 'ADMIN' ? 'inline-flex' : 'none';
+        if (securityBtn) securityBtn.style.display = (r === 'ADMIN' || r === 'COACH' || r === 'EDZO') ? 'inline-flex' : 'none';
 
         if (r === 'COACH' || r === 'EDZO' || r === 'ADMIN') {
             if (edzoPanel) edzoPanel.style.display = 'block';

@@ -23,6 +23,11 @@ window.addEventListener('DOMContentLoaded', function() {
     initSzulDatumMezok();
     initHCaptchaMotor();
 
+    const passkeyWrap = document.getElementById('passkeyLoginWrapper');
+    if (passkeyWrap && typeof TatamiMaster !== 'undefined' && !TatamiMaster.isWebAuthnSupported()) {
+        passkeyWrap.style.display = 'none';
+    }
+
     const form = document.getElementById('coachRegForm');
     if (form) {
         form.onsubmit = regisztracioKuldese;
@@ -498,6 +503,307 @@ async function regisztracioKuldese(event) {
 }
 
 // BEJELENTKEZÉS KEZELÉSE -> hCaptcha + SZERVEROLDALI HITELESÍTÉS & ALÁÍRT TOKEN
+let aktivKetlepcsosMunkamenet = null;
+
+function befejezSikeresBejelentkezest(authUser, fallbackName = '') {
+    const regisztraltEdzok = JSON.parse(localStorage.getItem('regisztraltEdzok') || '[]');
+    const helyiEdzo = regisztraltEdzok.find(u =>
+        (u.email && u.email.toLowerCase() === String(authUser.username || '').toLowerCase()) ||
+        (fallbackName && u.displayName && u.displayName.toLowerCase() === fallbackName.toLowerCase())
+    );
+    const sikeresUser = {
+        id: authUser.id,
+        username: authUser.username,
+        displayName: authUser.fullName || (helyiEdzo && helyiEdzo.displayName) || authUser.displayName || authUser.username,
+        club: authUser.club || (helyiEdzo ? helyiEdzo.club : ''),
+        degree: authUser.degree || (helyiEdzo ? helyiEdzo.degree : ''),
+        role: (authUser.role || 'COACH').toUpperCase(),
+        approvalStatus: (authUser.approvalStatus || 'APPROVED').toUpperCase(),
+        twoFactorEnabled: Boolean(authUser.twoFactorEnabled),
+        passkeyCount: Number(authUser.passkeyCount || 0),
+        token: authUser.token || ''
+    };
+
+    TatamiMaster.valasztdAutoAktualisVersenyt();
+    TatamiMaster.mentBejelentkezes(sikeresUser);
+    const role = sikeresUser.role.toUpperCase();
+
+    if (authUser.remainingRecoveryCodes === 0) {
+        TatamiMaster.toast('Elfogyott az összes helyreállító kódod! Generálj újakat a Face ID / 2FA beállításokban.', 'figyelem');
+    }
+
+    if (role === 'ADMIN') window.location.href = 'views/admin.html';
+    else if (role === 'JUDGE' || role === 'BIRO') window.location.href = 'views/biroi_panel.html';
+    else window.location.href = 'views/audience.html';
+}
+
+function megjelenitKetlepcsosLepest(mfaPayload) {
+    aktivKetlepcsosMunkamenet = mfaPayload;
+    const formEl = document.querySelector('#loginFormContainer form');
+    const mfaBox = document.getElementById('twoFactorStepContainer');
+    const labelEl = document.getElementById('twoFactorUserLabel');
+    const errEl = document.getElementById('twoFactorError');
+    const recBox = document.getElementById('twoFactorRecoveryBox');
+    const totpBox = document.getElementById('twoFactorTotpBox');
+    const totpInp = document.getElementById('twoFactorTotpInput');
+    const bioBox = document.getElementById('twoFactorBiometricBox');
+
+    const hasWebAuthn = Boolean(mfaPayload.hasWebAuthn && mfaPayload.publicKey);
+    const hasTotp = Boolean(mfaPayload.hasTotp);
+
+    if (formEl) formEl.style.display = 'none';
+    if (mfaBox) mfaBox.style.display = 'block';
+    if (recBox) recBox.style.display = 'none';
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (labelEl) {
+        labelEl.textContent = `${mfaPayload.displayName || mfaPayload.username} (${mfaPayload.role || 'FIÓK'})`;
+    }
+    if (totpBox) totpBox.style.display = hasTotp ? 'block' : 'none';
+    if (totpInp) totpInp.value = '';
+    if (bioBox) bioBox.style.display = hasWebAuthn ? 'block' : 'none';
+
+    if (hasTotp && (!hasWebAuthn || !TatamiMaster.isWebAuthnSupported())) {
+        if (totpInp) totpInp.focus();
+    } else if (hasWebAuthn && TatamiMaster.isWebAuthnSupported()) {
+        inditsKetlepcsosBiometria();
+    }
+}
+
+async function bejelentkezesTotpKoddal() {
+    const errEl = document.getElementById('twoFactorError');
+    const codeInp = document.getElementById('twoFactorTotpInput');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (!aktivKetlepcsosMunkamenet || !aktivKetlepcsosMunkamenet.mfaToken) {
+        if (errEl) {
+            errEl.textContent = 'A belépési munkamenet lejárt!';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    const code = (codeInp ? codeInp.value : '').trim();
+    if (!code) {
+        if (errEl) {
+            errEl.textContent = 'Add meg a 6 jegyű hitelesítő kódot!';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    try {
+        const res = await fetch(TatamiMaster.API_URL + '/WebAuthn/login/verify-totp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mfaToken: aktivKetlepcsosMunkamenet.mfaToken,
+                code,
+                honeypot: lekerHoneypotErtek('login')
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            if (errEl) {
+                errEl.textContent = data.error || 'Hibás 6 jegyű hitelesítő kód!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        befejezSikeresBejelentkezest(data);
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = 'A hitelesítő szerver jelenleg nem elérhető.';
+            errEl.style.display = 'block';
+        }
+    }
+}
+
+function megszakitKetlepcsosBelepest() {
+    aktivKetlepcsosMunkamenet = null;
+    const formEl = document.querySelector('#loginFormContainer form');
+    const mfaBox = document.getElementById('twoFactorStepContainer');
+    if (mfaBox) mfaBox.style.display = 'none';
+    if (formEl) formEl.style.display = 'block';
+    resetHCaptcha('login');
+}
+
+function toggleHelyreallitoKodBox() {
+    const recBox = document.getElementById('twoFactorRecoveryBox');
+    if (!recBox) return;
+    recBox.style.display = recBox.style.display === 'none' ? 'block' : 'none';
+    if (recBox.style.display === 'block') {
+        const inp = document.getElementById('twoFactorRecoveryInput');
+        if (inp) inp.focus();
+    }
+}
+
+async function inditsKetlepcsosBiometria() {
+    const errEl = document.getElementById('twoFactorError');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (!aktivKetlepcsosMunkamenet || !aktivKetlepcsosMunkamenet.publicKey) {
+        if (errEl) {
+            errEl.textContent = 'A biometrikus munkamenet lejárt, lépj vissza és jelentkezz be újra.';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+    if (!TatamiMaster.isWebAuthnSupported()) {
+        if (errEl) {
+            errEl.textContent = 'Ez a böngésző nem támogatja a Face ID / ujjlenyomat hitelesítést. Használd a helyreállító kódot alább!';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    try {
+        const publicKey = TatamiMaster.preparaWebAuthnRequestOptions(aktivKetlepcsosMunkamenet.publicKey);
+        const assertion = await navigator.credentials.get({ publicKey });
+        if (!assertion || !assertion.response) {
+            throw new Error('Nem érkezett válasz a biometrikus érzékelőtől.');
+        }
+
+        const res = await fetch(TatamiMaster.API_URL + '/WebAuthn/login/verify-2fa', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                challengeId: aktivKetlepcsosMunkamenet.mfaToken,
+                credentialId: assertion.id || TatamiMaster.bufferToB64Url(assertion.rawId),
+                clientDataJson: TatamiMaster.bufferToB64Url(assertion.response.clientDataJSON),
+                authenticatorData: TatamiMaster.bufferToB64Url(assertion.response.authenticatorData),
+                signature: TatamiMaster.bufferToB64Url(assertion.response.signature),
+                honeypot: lekerHoneypotErtek('login')
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            if (errEl) {
+                errEl.textContent = data.error || 'A biometrikus megerősítés sikertelen.';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        befejezSikeresBejelentkezest(data);
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = TatamiMaster.formatWebAuthnError(err);
+            errEl.style.display = 'block';
+        }
+    }
+}
+
+async function bejelentkezesHelyreallitoKoddal() {
+    const errEl = document.getElementById('twoFactorError');
+    const codeInp = document.getElementById('twoFactorRecoveryInput');
+    if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+    if (!aktivKetlepcsosMunkamenet || !aktivKetlepcsosMunkamenet.mfaToken) {
+        if (errEl) {
+            errEl.textContent = 'A belépési munkamenet lejárt!';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    const code = (codeInp ? codeInp.value : '').trim();
+    if (!code) {
+        if (errEl) {
+            errEl.textContent = 'Add meg a 8 karakteres helyreállító kódot!';
+            errEl.style.display = 'block';
+        }
+        return;
+    }
+
+    try {
+        const res = await fetch(TatamiMaster.API_URL + '/WebAuthn/login/verify-recovery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                mfaToken: aktivKetlepcsosMunkamenet.mfaToken,
+                recoveryCode: code,
+                honeypot: lekerHoneypotErtek('login')
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            if (errEl) {
+                errEl.textContent = data.error || 'Érvénytelen helyreállító kód!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        befejezSikeresBejelentkezest(data);
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = 'A hitelesítő szerver jelenleg nem elérhető.';
+            errEl.style.display = 'block';
+        }
+    }
+}
+
+async function bejelentkezesPasskeyvel() {
+    const errDiv = document.getElementById('loginError');
+    if (errDiv) {
+        errDiv.style.display = 'none';
+        errDiv.dataset.captchaError = '0';
+    }
+
+    if (!TatamiMaster.isWebAuthnSupported()) {
+        if (errDiv) {
+            errDiv.innerHTML = `${TatamiMaster.icon('alert', 16)} A böngésződ vagy kapcsolat nem támogatja a Face ID / ujjlenyomat belépést (HTTPS szükséges).`;
+            errDiv.style.display = 'block';
+        }
+        return;
+    }
+
+    const uName = (document.getElementById('loginUsername')?.value || '').trim();
+    try {
+        const optRes = await fetch(TatamiMaster.API_URL + '/WebAuthn/passkey/options', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                username: uName,
+                honeypot: lekerHoneypotErtek('login')
+            })
+        });
+        const optData = await optRes.json().catch(() => ({}));
+        if (!optRes.ok || !optData.publicKey) {
+            throw new Error(optData.error || 'Nem sikerült elindítani a Passkey belépést.');
+        }
+
+        const publicKey = TatamiMaster.preparaWebAuthnRequestOptions(optData.publicKey);
+        const assertion = await navigator.credentials.get({ publicKey });
+        if (!assertion || !assertion.response) {
+            throw new Error('Nem érkezett válasz a biometrikus érzékelőtől.');
+        }
+
+        const verifyRes = await fetch(TatamiMaster.API_URL + '/WebAuthn/passkey/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                challengeId: optData.challengeId,
+                credentialId: assertion.id || TatamiMaster.bufferToB64Url(assertion.rawId),
+                clientDataJson: TatamiMaster.bufferToB64Url(assertion.response.clientDataJSON),
+                authenticatorData: TatamiMaster.bufferToB64Url(assertion.response.authenticatorData),
+                signature: TatamiMaster.bufferToB64Url(assertion.response.signature),
+                honeypot: lekerHoneypotErtek('login')
+            })
+        });
+        const userData = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok) {
+            if (errDiv) {
+                errDiv.innerHTML = `${TatamiMaster.icon('alert', 16)} ${TatamiMaster.escapeHtml(userData.error || 'A biometrikus belépés sikertelen.')}`;
+                errDiv.style.display = 'block';
+            }
+            return;
+        }
+        befejezSikeresBejelentkezest(userData, uName);
+    } catch (err) {
+        if (errDiv) {
+            const msg = (err && err.name) ? TatamiMaster.formatWebAuthnError(err) : (err.message || 'Sikertelen biometrikus belépés.');
+            errDiv.innerHTML = `${TatamiMaster.icon('alert', 16)} ${TatamiMaster.escapeHtml(msg)}`;
+            errDiv.style.display = 'block';
+        }
+    }
+}
+
 async function bejelentkezes(event) {
     event.preventDefault();
     const uName = document.getElementById('loginUsername').value.trim();
@@ -532,20 +838,12 @@ async function bejelentkezes(event) {
 
         if (res.ok) {
             const authUser = await res.json();
-            const helyiEdzo = regisztraltEdzok.find(u =>
-                (u.email && u.email.toLowerCase() === String(authUser.username || '').toLowerCase()) ||
-                (u.displayName && u.displayName.toLowerCase() === uName.toLowerCase())
-            );
-            sikeresUser = {
-                id: authUser.id,
-                username: authUser.username,
-                displayName: authUser.fullName || (helyiEdzo && helyiEdzo.displayName) || authUser.displayName || authUser.username,
-                club: authUser.club || (helyiEdzo ? helyiEdzo.club : ''),
-                degree: authUser.degree || (helyiEdzo ? helyiEdzo.degree : ''),
-                role: (authUser.role || 'COACH').toUpperCase(),
-                approvalStatus: (authUser.approvalStatus || 'APPROVED').toUpperCase(),
-                token: authUser.token || ''
-            };
+            if (authUser && authUser.requiresTwoFactor && authUser.mfaToken) {
+                megjelenitKetlepcsosLepest(authUser);
+                return;
+            }
+            befejezSikeresBejelentkezest(authUser, uName);
+            return;
         } else {
             try {
                 const errJson = await res.json();
