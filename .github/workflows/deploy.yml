@@ -41,7 +41,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: "deploy_pkg.tar.gz"
-          target: ".tatami_deploy_staging"
+          target: "/var/www/tatamimaster/.deploy_staging"
 
       - name: Frissítés és újraindítás a VPS-en
         uses: appleboy/ssh-action@v1.2.0
@@ -51,20 +51,19 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           script: |
             set -e
-            STAGING_DIR="$HOME/.tatami_deploy_staging"
-            chmod 700 "$STAGING_DIR"
+            STAGING_DIR="/var/www/tatamimaster/.deploy_staging"
+            chmod 700 "$STAGING_DIR" 2>/dev/null || true
             EXTRACT_DIR="$(mktemp -d "$STAGING_DIR/extract.XXXXXX")"
-            trap 'rm -rf "$EXTRACT_DIR" "$STAGING_DIR/deploy_pkg.tar.gz"' EXIT
+            trap 'rm -rf "$STAGING_DIR" "$HOME/.tatami_deploy_staging" 2>/dev/null || true' EXIT
             tar -xzf "$STAGING_DIR/deploy_pkg.tar.gz" -C "$EXTRACT_DIR"
 
-            sudo mkdir -p /var/www/tatamimaster/frontend /var/www/tatamimaster/backend/App_Data
-            sudo cp -rf "$EXTRACT_DIR/frontend/"* /var/www/tatamimaster/frontend/
-            sudo cp -rf "$EXTRACT_DIR/backend/"* /var/www/tatamimaster/backend/
+            mkdir -p /var/www/tatamimaster/frontend /var/www/tatamimaster/backend/App_Data
+            cp -rf "$EXTRACT_DIR/frontend/"* /var/www/tatamimaster/frontend/
+            cp -rf "$EXTRACT_DIR/backend/"* /var/www/tatamimaster/backend/
 
-            sudo chown -R www-data:www-data /var/www/tatamimaster/frontend /var/www/tatamimaster/backend
-            sudo chmod -R 755 /var/www/tatamimaster/frontend
-            sudo chmod -R 750 /var/www/tatamimaster/backend
-            sudo chmod 700 /var/www/tatamimaster/backend/App_Data
+            chmod -R 755 /var/www/tatamimaster/frontend 2>/dev/null || true
+            chgrp -R www-data /var/www/tatamimaster/backend 2>/dev/null || sudo -n chgrp -R www-data /var/www/tatamimaster/backend 2>/dev/null || true
+            chmod -R 770 /var/www/tatamimaster/backend 2>/dev/null || true
 
             # Postfix helyi kimenő levelezőszerver (info@tatamimaster.hu -> 127.0.0.1:25) automatikus konfigurálása
             if ! command -v postconf >/dev/null 2>&1; then
