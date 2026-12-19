@@ -404,3 +404,4 @@ FodyWeavers.xsd
 linux-publish/
 deploy_pkg/
 TatamiMaster_Telepito_Csomag.zip
+**/App_Data/
