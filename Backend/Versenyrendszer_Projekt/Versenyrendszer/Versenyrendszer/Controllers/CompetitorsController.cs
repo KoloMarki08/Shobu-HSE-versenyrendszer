@@ -90,12 +90,32 @@ namespace Versenyrendszer.Controllers
                 assignedClub = ownClub;
             }
 
+            var cleanBelt = CleanField(dto.Belt, 64);
+            bool isTeamKata = string.Equals(cleanBelt, "TEAM KATA", StringComparison.OrdinalIgnoreCase);
+
+            if (string.IsNullOrWhiteSpace(assignedClub))
+            {
+                return BadRequest(new { error = "A klub / egyesület megadása kötelező." });
+            }
+            if (string.IsNullOrWhiteSpace(cleanBelt))
+            {
+                return BadRequest(new { error = "Az övfokozat megadása kötelező." });
+            }
+            if (dto.BirthYear < 1900 || dto.BirthYear > 2100)
+            {
+                return BadRequest(new { error = "Érvényes születési dátum / év megadása kötelező." });
+            }
+            if (!isTeamKata && (dto.Weight <= 0 || dto.Weight > 350))
+            {
+                return BadRequest(new { error = "A versenyző testsúlyának (kg) megadása kötelező." });
+            }
+
             var entity = new Competitor
             {
                 Name = CleanField(dto.Name, 200),
                 BirthYear = Math.Clamp(dto.BirthYear, 1900, 2100),
                 Weight = Math.Clamp(dto.Weight, 0, 350),
-                Belt = CleanField(dto.Belt, 64),
+                Belt = cleanBelt,
                 Club = assignedClub
             };
 

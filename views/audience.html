@@ -32,6 +32,10 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
                 Admin Központ
             </a>
+            <button id="audienceSecurityBtn" class="btn btn-outline" style="display: none;" onclick="TatamiMaster.nyitKetlepcsosBiztonsagModal()" title="Face ID, Ujjlenyomat és Kétlépcsős azonosítás beállítása">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                Face ID / 2FA
+            </button>
             <button id="audienceLoginBtn" class="btn btn-outline-blue" onclick="window.location.href='../index.html?login=1'">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 Bejelentkezés Edzőként / Belépés
@@ -180,14 +184,14 @@
                         1. Új versenyző regisztrálása (Több kategória is bepipálható egyszerre):
                     </strong>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center;">
-                        <input type="text" id="coachUjNev" placeholder="Versenyző neve (pl. Nagy Ádám)" class="input-field" style="flex: 1.5; min-width: 180px;">
-                        <input type="text" id="coachUjKlub" placeholder="Klub (pl. Shobu HSE)" class="input-field" style="flex: 1; min-width: 150px;">
-                        <input type="text" id="coachUjOv" placeholder="Öv (pl. 4. kyu)" class="input-field" style="max-width: 120px;">
-                        <input type="number" id="coachUjSuly" placeholder="Súly (kg)" class="input-field" style="max-width: 110px;" oninput="frissitCoachKategoriaAjanlas()">
-                        <input type="date" id="coachUjSzulDatum" title="Születési dátum (Év-Hónap-Nap)" class="input-field" style="max-width: 170px;" oninput="szinkronizalCoachSzulDatum()" onchange="szinkronizalCoachSzulDatum()">
+                        <input type="text" id="coachUjNev" placeholder="Versenyző neve * (pl. Nagy Ádám)" class="input-field" style="flex: 1.5; min-width: 180px;" required>
+                        <input type="text" id="coachUjKlub" placeholder="Klub * (pl. Shobu HSE)" class="input-field" style="flex: 1; min-width: 150px;" required>
+                        <input type="text" id="coachUjOv" placeholder="Övfokozat * (pl. 4. kyu)" class="input-field" style="max-width: 140px;" required>
+                        <input type="number" id="coachUjSuly" placeholder="Súly (kg) *" min="10" max="250" class="input-field" style="max-width: 115px;" oninput="frissitCoachKategoriaAjanlas()" required>
+                        <input type="date" id="coachUjSzulDatum" title="Születési dátum * (Év-Hónap-Nap)" class="input-field" style="max-width: 170px;" oninput="szinkronizalCoachSzulDatum()" onchange="szinkronizalCoachSzulDatum()" required>
                         <input type="hidden" id="coachUjSzulEv" value="">
-                        <select id="coachUjNem" class="input-field" style="max-width: 150px;" onchange="frissitCoachKategoriaAjanlas()">
-                            <option value="">Nem (Auto)</option>
+                        <select id="coachUjNem" class="input-field" style="max-width: 150px;" onchange="frissitCoachKategoriaAjanlas()" required>
+                            <option value="">-- Nem * --</option>
                             <option value="Férfi">Férfi / Fiú</option>
                             <option value="Női">Női / Lány</option>
                         </select>
@@ -318,8 +322,8 @@
         </div>
     </main>
 
-    <script src="../JS/core.js?v=20261124_v1"></script>
+    <script src="../JS/core.js?v=20261209_2fa2"></script>
     <script src="../JS/auth.js?v=20261124_v1"></script>
-    <script src="../JS/audience.js?v=20261124_v1"></script>
+    <script src="../JS/audience.js?v=20261209_req1"></script>
 </body>
 </html>

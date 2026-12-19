@@ -306,7 +306,9 @@ const TatamiMaster = {
         'volume': '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
         'volume-x': '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
         'bell': '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
-        'wifi': '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>'
+        'wifi': '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+        'fingerprint': '<path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>',
+        'key': '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>'
     },
 
     icon: function(name, size = 16, extraClass = '') {
@@ -4129,6 +4131,500 @@ const TatamiMaster = {
     torolKlubSablonTag: function(klubNev, memberId) {
         const lista = this.lekerKlubCsapatSablon(klubNev).filter(m => String(m.memberId) !== String(memberId));
         return this.mentKlubCsapatSablon(klubNev, lista);
+    },
+
+    // ========================================================================
+    // WEBAUTHN / PASSKEY (FACE ID, UJJLENYOMAT, WINDOWS HELLO) KÉTLÉPCSŐS VÉDELEM
+    // ========================================================================
+    b64UrlToBuffer: function(b64Url) {
+        const str = String(b64Url || '').replace(/-/g, '+').replace(/_/g, '/');
+        const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
+        const bin = atob(str + pad);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+            bytes[i] = bin.charCodeAt(i);
+        }
+        return bytes.buffer;
+    },
+
+    bufferToB64Url: function(buf) {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) {
+            bin += String.fromCharCode(bytes[i]);
+        }
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+    },
+
+    isWebAuthnSupported: function() {
+        return Boolean(
+            window.isSecureContext &&
+            window.PublicKeyCredential &&
+            navigator.credentials &&
+            typeof navigator.credentials.create === 'function' &&
+            typeof navigator.credentials.get === 'function'
+        );
+    },
+
+    javasoltEszkozNev: function() {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        if (/iphone|ipad|ipod/.test(ua)) return 'iPhone / iPad (Face ID / Touch ID)';
+        if (/android/.test(ua)) return 'Android (Ujjlenyomat / Arcfelismerés)';
+        if (/macintosh|mac os x/.test(ua)) return 'Mac (Touch ID)';
+        if (/windows/.test(ua)) return 'Windows Hello (PIN / Biometria)';
+        return 'Biometrikus eszköz (Passkey)';
+    },
+
+    preparaWebAuthnCreationOptions: function(pk) {
+        const out = Object.assign({}, pk);
+        out.challenge = this.b64UrlToBuffer(pk.challenge);
+        if (pk.user && pk.user.id) {
+            out.user = Object.assign({}, pk.user, { id: this.b64UrlToBuffer(pk.user.id) });
+        }
+        if (Array.isArray(pk.excludeCredentials)) {
+            out.excludeCredentials = pk.excludeCredentials.map(c => Object.assign({}, c, {
+                id: this.b64UrlToBuffer(c.id)
+            }));
+        }
+        return out;
+    },
+
+    preparaWebAuthnRequestOptions: function(pk) {
+        const out = Object.assign({}, pk);
+        out.challenge = this.b64UrlToBuffer(pk.challenge);
+        if (Array.isArray(pk.allowCredentials)) {
+            out.allowCredentials = pk.allowCredentials.map(c => Object.assign({}, c, {
+                id: this.b64UrlToBuffer(c.id)
+            }));
+        }
+        return out;
+    },
+
+    formatWebAuthnError: function(err) {
+        const name = (err && err.name) ? String(err.name) : '';
+        if (name === 'NotAllowedError') {
+            return 'A biometrikus azonosítás megszakítva vagy túllépte az időkorlátot.';
+        }
+        if (name === 'InvalidStateError') {
+            return 'Ez a biometrikus eszköz már párosítva van ehhez a fiókhoz!';
+        }
+        if (name === 'SecurityError') {
+            return 'Biztonsági hiba: a Face ID / ujjlenyomat csak HTTPS címen (pl. tatamimaster.hu) működik.';
+        }
+        return (err && err.message) ? err.message : 'Ismeretlen biometrikus hiba.';
+    },
+
+    _webAuthnApiFetch: async function(path, method = 'GET', bodyObj = null) {
+        const opts = {
+            method,
+            headers: this.epitsAuthHeaders(bodyObj ? { 'Content-Type': 'application/json' } : {})
+        };
+        if (bodyObj !== null) {
+            opts.body = JSON.stringify(bodyObj);
+        }
+        const res = await fetch(this.API_URL + '/' + path, opts);
+        let data = {};
+        try { data = await res.json(); } catch (e) {}
+        return { ok: res.ok, status: res.status, data };
+    },
+
+    nyitKetlepcsosBiztonsagModal: async function() {
+        const user = this.lekerBejelentkezes();
+        if (!user || !this.lekerAuthToken()) {
+            this.toast('A biometrikus védelem beállításához jelentkezz be!', 'figyelem');
+            return;
+        }
+        const role = String(user.role || '').toUpperCase();
+        if (role !== 'ADMIN' && role !== 'COACH') {
+            this.toast('Bírói (tatami) fiókoknál a közös gépes váltás miatt a 2FA nem engedélyezett.', 'figyelem');
+            return;
+        }
+
+        let modal = document.getElementById('tmWebAuthnModal');
+        if (modal) modal.remove();
+
+        modal = document.createElement('div');
+        modal.id = 'tmWebAuthnModal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(24,24,27,0.84);z-index:10020;display:flex;align-items:flex-start;justify-content:center;padding:20px;overflow-y:auto;';
+        modal.innerHTML = `
+            <div style="background:#FAF8F5;width:100%;max-width:680px;border-radius:14px;padding:24px;box-shadow:0 24px 60px rgba(0,0,0,0.45);border:2px solid #18181B;color:#18181B;margin-top:20px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #E4E0D7;margin-bottom:16px;">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                        ${this.icon('fingerprint', 24)}
+                        <div>
+                            <strong style="font-size:1.12rem;display:block;">Kétlépcsős Azonosítás &amp; Face ID / Ujjlenyomat</strong>
+                            <span style="font-size:0.82rem;color:#52525B;">${this.escapeHtml(user.displayName || user.username)} (${role === 'ADMIN' ? 'Adminisztrátor' : 'Klubedző'})</span>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline" onclick="document.getElementById('tmWebAuthnModal').remove()">
+                        ${this.icon('x', 15)} Bezárás
+                    </button>
+                </div>
+                <div id="tmWebAuthnModalBody" style="font-size:0.9rem;color:#52525B;">Állapot betöltése...</div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        await this._frissitWebAuthnModalTartalom();
+    },
+
+    _frissitWebAuthnModalTartalom: async function(ujHelyreallitoKodok = null) {
+        const bodyEl = document.getElementById('tmWebAuthnModalBody');
+        if (!bodyEl) return;
+
+        const res = await this._webAuthnApiFetch('WebAuthn/status', 'GET');
+        if (!res.ok) {
+            bodyEl.innerHTML = `<div style="color:#990000;font-weight:700;">${this.escapeHtml(res.data.error || 'Nem sikerült betölteni a biztonsági beállításokat.')}</div>`;
+            return;
+        }
+
+        const st = res.data;
+        const user = this.lekerBejelentkezes();
+        if (user) {
+            user.twoFactorEnabled = Boolean(st.twoFactorEnabled);
+            user.passkeyCount = Array.isArray(st.credentials) ? st.credentials.length : 0;
+            this.mentBejelentkezes(user);
+        }
+
+        const webauthnSupported = this.isWebAuthnSupported();
+        const creds = Array.isArray(st.credentials) ? st.credentials : [];
+        const esc = (s) => this.escapeHtml(s || '');
+
+        const hasAny2faMethod = creds.length > 0 || Boolean(st.totpEnabled);
+        const statusBadge = st.twoFactorEnabled
+            ? `<span style="background:#15803D;color:#FFFFFF;padding:4px 10px;border-radius:6px;font-size:0.78rem;font-weight:800;">AKTÍV (${creds.length > 0 && st.totpEnabled ? 'Face ID / Passkey + 6 jegyű kód' : (st.totpEnabled ? 'Gépi / 6 jegyű hitelesítő kód' : 'Face ID / Ujjlenyomat / Windows Hello')})</span>`
+            : (hasAny2faMethod
+                ? `<span style="background:#FEF3C7;color:#92400E;border:1px solid #F59E0B;padding:4px 10px;border-radius:6px;font-size:0.78rem;font-weight:800;">CSAK PASSKEY (2FA szüneteltetve)</span>`
+                : `<span style="background:#FAF5F5;color:#990000;border:1px solid #990000;padding:4px 10px;border-radius:6px;font-size:0.78rem;font-weight:800;">MÉG NINCS BEÁLLÍTVA</span>`);
+
+        const recoveryBox = Array.isArray(ujHelyreallitoKodok) && ujHelyreallitoKodok.length > 0
+            ? `<div style="background:#FFFFFF;border:2px solid #990000;border-radius:10px;padding:14px 16px;margin-bottom:16px;">
+                <div style="font-weight:800;color:#990000;margin-bottom:6px;display:flex;align-items:center;gap:6px;">
+                    ${this.icon('key', 16)} Vészhelyzeti Helyreállító Kódok (Mentsd el biztonságos helyre!)
+                </div>
+                <p style="font-size:0.82rem;color:#3F3F46;margin:0 0 10px 0;">
+                    Ha lemerül vagy elveszik a telefonod, ezekkel az <strong>egyszer használatos</strong> kódokkal tudsz belépni. Bezárás után többé nem jelennek meg!
+                </p>
+                <div id="tmRecoveryCodesGrid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;font-family:monospace;font-size:0.95rem;font-weight:800;margin-bottom:10px;">
+                    ${ujHelyreallitoKodok.map(c => `<div style="background:#FAF8F5;border:1px solid #CFC9BC;padding:6px 8px;border-radius:6px;text-align:center;">${esc(c)}</div>`).join('')}
+                </div>
+                <button type="button" class="btn btn-outline" style="padding:6px 12px;font-size:0.8rem;" onclick="navigator.clipboard && navigator.clipboard.writeText('${ujHelyreallitoKodok.join('\\n')}'); TatamiMaster.toast('Helyreállító kódok vágólapra másolva!');">
+                    ${this.icon('clipboard', 14)} Kódok másolása vágólapra
+                </button>
+               </div>`
+            : '';
+
+        const deviceListHtml = creds.length === 0
+            ? `<div style="color:#71717A;font-size:0.84rem;padding:10px 0;">Még nincs párosított Face ID / ujjlenyomat / Windows Hello eszköz.</div>`
+            : creds.map(c => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;background:#FAF8F5;border:1px solid #E4E0D7;border-radius:8px;margin-bottom:8px;">
+                    <div>
+                        <div style="font-weight:800;color:#18181B;font-size:0.9rem;">${this.icon('smartphone', 15)} ${esc(c.deviceName)}</div>
+                        <div style="font-size:0.76rem;color:#52525B;">Párosítva: ${esc(c.createdAt)} &bull; Utoljára használva: ${esc(c.lastUsedAt)}</div>
+                    </div>
+                    <button type="button" class="btn btn-danger" style="padding:6px 10px;font-size:0.78rem;" onclick="TatamiMaster.torolBiometrikusEszkoz(${Number(c.id)})">
+                        ${this.icon('trash', 13)} Törlés
+                    </button>
+                </div>
+            `).join('');
+
+        const pairUnsupportedNote = !webauthnSupported
+            ? `<div style="background:#FEF3C7;border:1px solid #F59E0B;color:#92400E;padding:10px 12px;border-radius:8px;font-size:0.82rem;margin-bottom:12px;">
+                A jelenlegi böngésző vagy kapcsolat nem támogatja a WebAuthn biometriát. Használd az élő <strong>https://tatamimaster.hu</strong> címet modern iPhone Safari / Android Chrome / Windows böngészőből!
+               </div>`
+            : '';
+
+        bodyEl.innerHTML = `
+            <div style="background:#FFFFFF;border:1px solid #E4E0D7;border-radius:10px;padding:14px 16px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+                <div>
+                    <div style="font-size:0.8rem;font-weight:700;color:#52525B;margin-bottom:4px;">Jelenlegi védelmi állapot:</div>
+                    <div>${statusBadge}</div>
+                </div>
+                ${hasAny2faMethod ? `
+                    <button type="button" class="btn ${st.twoFactorEnabled ? 'btn-outline' : 'btn-outline-green'}" style="padding:7px 12px;font-size:0.82rem;" onclick="TatamiMaster.kapcsolKetlepcsosVedelmet(${!st.twoFactorEnabled})">
+                        ${st.twoFactorEnabled ? '2. lépés szüneteltetése' : 'Kétlépcsős belépés bekapcsolása'}
+                    </button>
+                ` : ''}
+            </div>
+
+            ${recoveryBox}
+
+            <!-- GÉPI ÉS HITELESÍTŐ ALKALMAZÁS (6 JEGYŰ KÓD) BLOKK -->
+            <div style="background:#FFFFFF;border:1.5px solid ${st.totpEnabled ? '#15803D' : '#18181B'};border-radius:10px;padding:16px;margin-bottom:14px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+                    <div style="font-weight:800;color:#18181B;display:flex;align-items:center;gap:6px;">
+                        ${this.icon('key', 16)} Gépi &amp; Hitelesítő Alkalmazás 2FA (6 jegyű kód)
+                    </div>
+                    ${st.totpEnabled
+                        ? `<span style="background:#DCFCE7;color:#166534;padding:3px 9px;border-radius:5px;font-size:0.74rem;font-weight:800;">BEKAPCSOLVA</span>`
+                        : `<span style="background:#F3F0EA;color:#52525B;padding:3px 9px;border-radius:5px;font-size:0.74rem;font-weight:700;">Minden gépen működik</span>`}
+                </div>
+                <p style="font-size:0.82rem;color:#52525B;margin:0 0 10px 0;">
+                    Ujjlenyomat-olvasó nélküli asztali gépen is működik: bármilyen telefonos vagy gépi hitelesítővel (<strong>iPhone Jelszavak, Google Authenticator, Microsoft Authenticator</strong>).
+                </p>
+                ${st.totpEnabled ? `
+                    <button type="button" class="btn btn-danger" style="padding:7px 12px;font-size:0.8rem;" onclick="TatamiMaster.kikapcsolTotpVedelmet()">
+                        ${this.icon('trash', 13)} 6 jegyű hitelesítő kód kikapcsolása
+                    </button>
+                ` : `
+                    <div id="tmTotpSetupStartBox">
+                        <label for="tmTotpInitPwd" style="display:block;font-size:0.78rem;font-weight:700;color:#27272A;margin-bottom:4px;">Jelenlegi jelszavad a QR-kód létrehozásához *</label>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <input type="password" id="tmTotpInitPwd" class="input-field" style="flex:1;min-width:180px;" placeholder="Add meg a jelszavad">
+                            <button type="button" class="btn btn-outline-green" style="padding:8px 14px;font-weight:800;" onclick="TatamiMaster.inditTotpBeallitas()">
+                                QR-kód / Kulcs létrehozása
+                            </button>
+                        </div>
+                        <div id="tmTotpSetupError" style="display:none;color:#990000;font-weight:700;font-size:0.82rem;margin-top:8px;"></div>
+                    </div>
+                    <div id="tmTotpQrStepBox" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid #E4E0D7;"></div>
+                `}
+            </div>
+
+            <div style="background:#FFFFFF;border:1px solid #E4E0D7;border-radius:10px;padding:14px 16px;margin-bottom:14px;">
+                <div style="font-weight:800;color:#18181B;margin-bottom:10px;">Párosított biometrikus eszközök (${creds.length})</div>
+                ${deviceListHtml}
+                ${hasAny2faMethod ? `
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #E4E0D7;">
+                        <span style="font-size:0.8rem;color:#52525B;">Megmaradt helyreállító kódok: <strong>${Number(st.remainingRecoveryCodes || 0)} db</strong></span>
+                        <button type="button" class="btn btn-outline" style="padding:6px 12px;font-size:0.78rem;" onclick="TatamiMaster.ujrageneralHelyreallitoKodok()">
+                            ${this.icon('refresh', 13)} Új vészhelyzeti kódok generálása
+                        </button>
+                    </div>
+                ` : ''}
+            </div>
+
+            <div style="background:#FFFFFF;border:1.5px solid #18181B;border-radius:10px;padding:16px;">
+                <div style="font-weight:800;color:#18181B;margin-bottom:6px;display:flex;align-items:center;gap:6px;">
+                    ${this.icon('plus', 16)} Új Face ID / Ujjlenyomat / Windows Hello (Passkey) párosítása
+                </div>
+                <p style="font-size:0.8rem;color:#52525B;margin:0 0 10px 0;">
+                    Asztali gépen használhatod a <strong>Windows Hello (PIN / Arc / Ujjlenyomat)</strong> funkciót, vagy a böngésző felugró <em>„Másik eszköz / QR-kód”</em> opciójával az iPhone Face ID-dat is!
+                </p>
+                ${pairUnsupportedNote}
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:10px;">
+                    <div>
+                        <label for="tmWebAuthnDeviceName" style="display:block;font-size:0.78rem;font-weight:700;color:#27272A;margin-bottom:4px;">Eszköz megnevezése</label>
+                        <input type="text" id="tmWebAuthnDeviceName" class="input-field" style="width:100%;" value="${esc(this.javasoltEszkozNev())}" maxlength="120">
+                    </div>
+                    <div>
+                        <label for="tmWebAuthnCurrentPwd" style="display:block;font-size:0.78rem;font-weight:700;color:#27272A;margin-bottom:4px;">Jelenlegi jelszavad (megerősítéshez) *</label>
+                        <input type="password" id="tmWebAuthnCurrentPwd" class="input-field" style="width:100%;" placeholder="Add meg a jelszavad">
+                    </div>
+                </div>
+                <div id="tmWebAuthnModalError" style="display:none;color:#990000;font-weight:700;font-size:0.84rem;margin-bottom:10px;"></div>
+                <button type="button" class="btn btn-outline-green" style="width:100%;padding:10px 14px;font-weight:800;" ${webauthnSupported ? '' : 'disabled'} onclick="TatamiMaster.parositUjBiometrikusEszkoz()">
+                    ${this.icon('fingerprint', 16)} Face ID / Ujjlenyomat párosítása most
+                </button>
+            </div>
+        `;
+    },
+
+    parositUjBiometrikusEszkoz: async function() {
+        const pwdEl = document.getElementById('tmWebAuthnCurrentPwd');
+        const nameEl = document.getElementById('tmWebAuthnDeviceName');
+        const errEl = document.getElementById('tmWebAuthnModalError');
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+
+        const currentPassword = pwdEl ? pwdEl.value : '';
+        const deviceName = (nameEl ? nameEl.value : '').trim() || this.javasoltEszkozNev();
+        if (!currentPassword) {
+            if (errEl) {
+                errEl.textContent = 'Add meg a jelenlegi jelszavadat az eszköz párosításához!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+
+        const optRes = await this._webAuthnApiFetch('WebAuthn/register/options', 'POST', { currentPassword });
+        if (!optRes.ok) {
+            if (errEl) {
+                errEl.textContent = optRes.data.error || 'Nem sikerült elindítani a párosítást.';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+
+        try {
+            const publicKey = this.preparaWebAuthnCreationOptions(optRes.data.publicKey);
+            const cred = await navigator.credentials.create({ publicKey });
+            if (!cred || !cred.response) {
+                throw new Error('Nem érkezett válasz a biometrikus érzékelőtől.');
+            }
+
+            const transports = typeof cred.response.getTransports === 'function'
+                ? cred.response.getTransports()
+                : ['internal'];
+
+            const verifyRes = await this._webAuthnApiFetch('WebAuthn/register/verify', 'POST', {
+                challengeId: optRes.data.challengeId,
+                deviceName,
+                clientDataJson: this.bufferToB64Url(cred.response.clientDataJSON),
+                attestationObject: this.bufferToB64Url(cred.response.attestationObject),
+                transports
+            });
+
+            if (!verifyRes.ok) {
+                if (errEl) {
+                    errEl.textContent = verifyRes.data.error || 'A biometrikus kulcs mentése sikertelen.';
+                    errEl.style.display = 'block';
+                }
+                return;
+            }
+
+            this.toast(`Biometrikus eszköz (${deviceName}) sikeresen párosítva!`);
+            await this._frissitWebAuthnModalTartalom(verifyRes.data.recoveryCodes || null);
+            if (typeof frissitAdmin2faBanner === 'function') frissitAdmin2faBanner();
+        } catch (err) {
+            if (errEl) {
+                errEl.textContent = this.formatWebAuthnError(err);
+                errEl.style.display = 'block';
+            }
+        }
+    },
+
+    _bekerJelszoModalbanVagyPrompt: function(uzenet) {
+        const pwdEl = document.getElementById('tmWebAuthnCurrentPwd');
+        if (pwdEl && pwdEl.value) return pwdEl.value;
+        return window.prompt(uzenet);
+    },
+
+    torolBiometrikusEszkoz: async function(credId) {
+        const currentPassword = this._bekerJelszoModalbanVagyPrompt('Add meg a jelenlegi jelszavadat az eszköz törléséhez:');
+        if (!currentPassword) return;
+        const res = await this._webAuthnApiFetch(`WebAuthn/credentials/${credId}/delete`, 'POST', { currentPassword });
+        if (!res.ok) {
+            this.toast(res.data.error || 'Nem sikerült törölni az eszközt.', 'hiba');
+            return;
+        }
+        this.toast('Biometrikus eszköz eltávolítva.');
+        await this._frissitWebAuthnModalTartalom();
+        if (typeof frissitAdmin2faBanner === 'function') frissitAdmin2faBanner();
+    },
+
+    kapcsolKetlepcsosVedelmet: async function(enabled) {
+        const currentPassword = this._bekerJelszoModalbanVagyPrompt(
+            enabled ? 'Add meg a jelszavadat a kétlépcsős védelem bekapcsolásához:' : 'Add meg a jelszavadat a kétlépcsős védelem szüneteltetéséhez:'
+        );
+        if (!currentPassword) return;
+        const res = await this._webAuthnApiFetch('WebAuthn/toggle-2fa', 'POST', { enabled, currentPassword });
+        if (!res.ok) {
+            this.toast(res.data.error || 'Nem sikerült módosítani a 2FA állapotot.', 'hiba');
+            return;
+        }
+        this.toast(res.data.twoFactorEnabled ? 'Kétlépcsős védelem AKTIVÁLVA!' : 'Kétlépcsős lépés kikapcsolva (Passkey továbbra is aktív).');
+        await this._frissitWebAuthnModalTartalom();
+        if (typeof frissitAdmin2faBanner === 'function') frissitAdmin2faBanner();
+    },
+
+    ujrageneralHelyreallitoKodok: async function() {
+        const currentPassword = this._bekerJelszoModalbanVagyPrompt('Add meg a jelszavadat új vészhelyzeti kódok generálásához (a régiek érvénytelenné válnak):');
+        if (!currentPassword) return;
+        const res = await this._webAuthnApiFetch('WebAuthn/recovery-codes/regenerate', 'POST', { currentPassword });
+        if (!res.ok) {
+            this.toast(res.data.error || 'Nem sikerült új kódokat generálni.', 'hiba');
+            return;
+        }
+        this.toast('Új vészhelyzeti helyreállító kódok elkészültek!');
+        await this._frissitWebAuthnModalTartalom(res.data.recoveryCodes || []);
+    },
+
+    inditTotpBeallitas: async function() {
+        const pwdEl = document.getElementById('tmTotpInitPwd');
+        const altPwdEl = document.getElementById('tmWebAuthnCurrentPwd');
+        const errEl = document.getElementById('tmTotpSetupError');
+        const qrBox = document.getElementById('tmTotpQrStepBox');
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+
+        const currentPassword = (pwdEl && pwdEl.value) || (altPwdEl && altPwdEl.value) || '';
+        if (!currentPassword) {
+            if (errEl) {
+                errEl.textContent = 'Add meg a jelenlegi jelszavadat!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+
+        const res = await this._webAuthnApiFetch('WebAuthn/totp/setup', 'POST', { currentPassword });
+        if (!res.ok || !res.data.otpauthUri) {
+            if (errEl) {
+                errEl.textContent = (res.data && res.data.error) || 'Nem sikerült elindítani a QR-kódos 2FA beállítást.';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+
+        const startBox = document.getElementById('tmTotpSetupStartBox');
+        if (startBox) startBox.style.display = 'none';
+        if (!qrBox) return;
+
+        const qrSvg = this.generalQrSvg(res.data.otpauthUri, 190);
+        const secretClean = this.escapeHtml(res.data.secret || '');
+        qrBox.style.display = 'block';
+        qrBox.innerHTML = `
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+                <div style="background:#FFFFFF;border:1px solid #CFC9BC;border-radius:8px;padding:8px;flex-shrink:0;">
+                    ${qrSvg}
+                </div>
+                <div style="flex:1;min-width:210px;">
+                    <div style="font-weight:800;color:#18181B;margin-bottom:6px;">1. Olvasd be a QR-kódot a telefonoddal</div>
+                    <div style="font-size:0.82rem;color:#3F3F46;line-height:1.45;margin-bottom:8px;">
+                        iPhone-on elég a sima <strong>Kamera</strong> vagy a <strong>Jelszavak</strong> app; Androidon a <strong>Google Authenticator</strong> / <strong>Microsoft Authenticator</strong>.
+                    </div>
+                    <div style="font-size:0.76rem;color:#52525B;margin-bottom:4px;">Vagy írd be kézzel a titkos kulcsot:</div>
+                    <div style="font-family:monospace;font-size:0.86rem;font-weight:800;background:#FAF8F5;border:1px solid #CFC9BC;padding:6px 8px;border-radius:6px;word-break:break-all;">${secretClean}</div>
+                </div>
+            </div>
+            <div>
+                <label for="tmTotpConfirmCodeInput" style="display:block;font-size:0.8rem;font-weight:800;color:#18181B;margin-bottom:4px;">2. Írd be az appban megjelenő 6 jegyű kódot a bekapcsoláshoz:</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" id="tmTotpConfirmCodeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="10" class="input-field" style="flex:1;min-width:160px;font-family:monospace;font-size:1.1rem;font-weight:800;letter-spacing:3px;text-align:center;" placeholder="123456">
+                    <button type="button" class="btn btn-outline-green" style="padding:9px 16px;font-weight:800;" onclick="TatamiMaster.megerositTotpBeallitas()">
+                        Aktiválás
+                    </button>
+                </div>
+                <div id="tmTotpConfirmError" style="display:none;color:#990000;font-weight:700;font-size:0.82rem;margin-top:8px;"></div>
+            </div>
+        `;
+        const codeInp = document.getElementById('tmTotpConfirmCodeInput');
+        if (codeInp) codeInp.focus();
+    },
+
+    megerositTotpBeallitas: async function() {
+        const inp = document.getElementById('tmTotpConfirmCodeInput');
+        const errEl = document.getElementById('tmTotpConfirmError');
+        if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+        const code = (inp ? inp.value : '').trim();
+        if (!code) {
+            if (errEl) {
+                errEl.textContent = 'Írd be a 6 jegyű kódot!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        const res = await this._webAuthnApiFetch('WebAuthn/totp/verify-setup', 'POST', { code });
+        if (!res.ok) {
+            if (errEl) {
+                errEl.textContent = (res.data && res.data.error) || 'Hibás kód!';
+                errEl.style.display = 'block';
+            }
+            return;
+        }
+        this.toast('Gépi / Hitelesítő alkalmazás 2FA sikeresen aktiválva!');
+        await this._frissitWebAuthnModalTartalom(res.data.recoveryCodes || null);
+        if (typeof frissitAdmin2faBanner === 'function') frissitAdmin2faBanner();
+    },
+
+    kikapcsolTotpVedelmet: async function() {
+        const currentPassword = this._bekerJelszoModalbanVagyPrompt('Add meg a jelenlegi jelszavadat a 6 jegyű hitelesítő kód kikapcsolásához:');
+        if (!currentPassword) return;
+        const res = await this._webAuthnApiFetch('WebAuthn/totp/disable', 'POST', { currentPassword });
+        if (!res.ok) {
+            this.toast((res.data && res.data.error) || 'Nem sikerült kikapcsolni a hitelesítő kódot.', 'hiba');
+            return;
+        }
+        this.toast('6 jegyű hitelesítő alkalmazás kikapcsolva.');
+        await this._frissitWebAuthnModalTartalom();
+        if (typeof frissitAdmin2faBanner === 'function') frissitAdmin2faBanner();
     }
 };
 

@@ -15,6 +15,7 @@ namespace Versenyrendszer.Models
 
         // AZ ÚJ TÁBLÁK
         public DbSet<User> Users { get; set; }
+        public DbSet<WebAuthnCredential> WebAuthnCredentials { get; set; }
         public DbSet<Tournament> Tournaments { get; set; }
         public DbSet<Tatami> Tatamis { get; set; }
         public DbSet<Match> Matches { get; set; }

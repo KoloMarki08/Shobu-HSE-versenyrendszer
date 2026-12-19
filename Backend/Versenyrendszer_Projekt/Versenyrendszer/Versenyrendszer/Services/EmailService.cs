@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.DataProtection;
 using Versenyrendszer.Models;
@@ -506,7 +507,14 @@ namespace Versenyrendszer.Services
 
             if (isLocalOrDirect && string.IsNullOrWhiteSpace(settings.SmtpUsername))
             {
-                // 1. Elsődlegesen a helyi Postfix (/usr/sbin/sendmail explicit címzettel, -t nélkül!) kézbesít biztonságosan
+                // 1. Elsődlegesen a helyi Postfix SMTP démonon (fix 127.0.0.1:25) keresztül kézbesítünk (OpenDKIM milterrel)
+                var localTcpRes = await TrySendViaLocalPostfixTcpAsync(settings, cleanTo, cleanSubject, htmlBody);
+                if (localTcpRes.Sent)
+                {
+                    return localTcpRes;
+                }
+
+                // 2. Másodlagosan a helyi Postfix sendmail binárison (/usr/sbin/sendmail explicit címzettel, -t nélkül!)
                 if (File.Exists("/usr/sbin/sendmail"))
                 {
                     var sendmailRes = await TrySendViaLocalSendmailAsync(settings, cleanTo, cleanSubject, htmlBody);
@@ -516,7 +524,7 @@ namespace Versenyrendszer.Services
                     }
                 }
 
-                // 2. Másodlagos útvonal: Direct-to-MX valódi X.509 tanúsítvány-ellenőrzéssel
+                // 3. Végső tartalék: Direct-to-MX valódi X.509 tanúsítvány-ellenőrzéssel
                 return await TrySendDirectToMxAsync(settings, cleanTo, cleanSubject, htmlBody);
             }
 
@@ -675,6 +683,50 @@ namespace Versenyrendszer.Services
             }
         }
 
+        private static string HtmlToPlainText(string html)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+            var text = Regex.Replace(html, @"<head[\s\S]*?</head>", string.Empty, RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<style[\s\S]*?</style>", string.Empty, RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<a\s+[^>]*href=[""']([^""']+)[""'][^>]*>([\s\S]*?)</a>", "$2 ($1)", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<(br|hr)\s*/?>", "\n", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"</(p|div|h1|h2|h3|tr|li)>", "\n\n", RegexOptions.IgnoreCase);
+            text = Regex.Replace(text, @"<[^>]+>", string.Empty);
+            text = WebUtility.HtmlDecode(text);
+            var lines = text
+                .Replace("\r\n", "\n")
+                .Split('\n')
+                .Select(l => l.Trim());
+            var collapsed = Regex.Replace(string.Join("\n", lines), @"\n{3,}", "\n\n").Trim();
+            return collapsed;
+        }
+
+        private static string EncodeMimeHeaderDisplayName(string displayName)
+        {
+            var clean = SanitizeHeaderText(displayName).Trim();
+            if (string.IsNullOrEmpty(clean)) return "TatamiMaster";
+            bool isPureSafeAscii = clean.All(c =>
+                (c >= 'A' && c <= 'Z') ||
+                (c >= 'a' && c <= 'z') ||
+                (c >= '0' && c <= '9') ||
+                c == ' ' || c == '-' || c == '_');
+            if (isPureSafeAscii)
+            {
+                return clean;
+            }
+            return $"=?UTF-8?B?{Convert.ToBase64String(Encoding.UTF8.GetBytes(clean))}?=";
+        }
+
+        private static string EncodeMimeHeaderSubject(string subject)
+        {
+            var clean = SanitizeHeaderText(subject).Trim();
+            if (clean.All(c => c >= 32 && c <= 126))
+            {
+                return clean;
+            }
+            return $"=?UTF-8?B?{Convert.ToBase64String(Encoding.UTF8.GetBytes(clean))}?=";
+        }
+
         private static string BuildMimeMessage(EmailSettingsDto settings, string toEmail, string subject, string htmlBody)
         {
             if (!IsLikelyEmail(toEmail) || !IsLikelyEmail(settings.FromEmail))
@@ -682,29 +734,90 @@ namespace Versenyrendszer.Services
                 throw new ArgumentException("Érvénytelen e-mail fejléc-cím.");
             }
 
-            var cleanSubject = SanitizeHeaderText(subject);
-            var cleanFromName = SanitizeHeaderText(settings.FromName);
-            var subjectB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(cleanSubject));
-            var fromNameB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(cleanFromName));
-            var bodyB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(htmlBody), Base64FormattingOptions.InsertLineBreaks);
+            var fromHeaderName = EncodeMimeHeaderDisplayName(settings.FromName);
+            var subjectHeader = EncodeMimeHeaderSubject(subject);
+            var plainText = HtmlToPlainText(htmlBody);
+            var plainB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(plainText), Base64FormattingOptions.InsertLineBreaks)
+                .Replace("\r\n", "\n").Replace("\n", "\r\n");
+            var htmlB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(htmlBody), Base64FormattingOptions.InsertLineBreaks)
+                .Replace("\r\n", "\n").Replace("\n", "\r\n");
+            var boundary = $"tm_alt_{Guid.NewGuid():N}";
 
             var mime = new StringBuilder();
-            mime.Append($"From: =?UTF-8?B?{fromNameB64}?= <{settings.FromEmail.Trim()}>\r\n");
+            mime.Append($"From: {fromHeaderName} <{settings.FromEmail.Trim()}>\r\n");
             mime.Append($"To: <{toEmail.Trim()}>\r\n");
-            if (IsLikelyEmail(settings.ReplyToEmail))
+            if (IsLikelyEmail(settings.ReplyToEmail) &&
+                !string.Equals(settings.ReplyToEmail.Trim(), settings.FromEmail.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 mime.Append($"Reply-To: <{settings.ReplyToEmail.Trim()}>\r\n");
             }
-            mime.Append($"Subject: =?UTF-8?B?{subjectB64}?=\r\n");
+            mime.Append($"Subject: {subjectHeader}\r\n");
             mime.Append($"Date: {DateTimeOffset.UtcNow:R}\r\n");
             mime.Append($"Message-ID: <{Guid.NewGuid():N}@mail.tatamimaster.hu>\r\n");
             mime.Append("MIME-Version: 1.0\r\n");
+            mime.Append($"Content-Type: multipart/alternative; boundary=\"{boundary}\"\r\n");
+            mime.Append("\r\n");
+            mime.Append($"--{boundary}\r\n");
+            mime.Append("Content-Type: text/plain; charset=UTF-8\r\n");
+            mime.Append("Content-Transfer-Encoding: base64\r\n");
+            mime.Append("\r\n");
+            mime.Append(plainB64);
+            mime.Append("\r\n");
+            mime.Append($"--{boundary}\r\n");
             mime.Append("Content-Type: text/html; charset=UTF-8\r\n");
             mime.Append("Content-Transfer-Encoding: base64\r\n");
             mime.Append("\r\n");
-            mime.Append(bodyB64.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            mime.Append(htmlB64);
             mime.Append("\r\n");
+            mime.Append($"--{boundary}--\r\n");
             return mime.ToString();
+        }
+
+        private static async Task<(bool Sent, string Message)> TrySendViaLocalPostfixTcpAsync(
+            EmailSettingsDto settings,
+            string toEmail,
+            string subject,
+            string htmlBody)
+        {
+            try
+            {
+                if (!IsLikelyEmail(toEmail) || !IsLikelyEmail(settings.FromEmail))
+                {
+                    return (false, "Érvénytelen e-mail cím.");
+                }
+
+                var mimePayload = BuildMimeMessage(settings, toEmail, subject, htmlBody);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var tcp = new TcpClient(AddressFamily.InterNetwork);
+                await tcp.ConnectAsync(IPAddress.Loopback, 25, cts.Token);
+
+                using var stream = tcp.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
+                using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 220) return (false, "Postfix greeting hiba.");
+                await writer.WriteLineAsync("EHLO mail.tatamimaster.hu");
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 250) return (false, "Postfix EHLO hiba.");
+                await writer.WriteLineAsync($"MAIL FROM:<{settings.FromEmail.Trim()}>");
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 250) return (false, "Postfix MAIL FROM hiba.");
+                await writer.WriteLineAsync($"RCPT TO:<{toEmail.Trim()}>");
+                var rcpt = await ReadSmtpResponseAsync(reader, cts.Token);
+                if (rcpt.Code != 250 && rcpt.Code != 251) return (false, "Postfix RCPT TO hiba.");
+                await writer.WriteLineAsync("DATA");
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 354) return (false, "Postfix DATA hiba.");
+
+                await writer.WriteAsync(mimePayload + ".\r\n");
+                await writer.FlushAsync();
+                if ((await ReadSmtpResponseAsync(reader, cts.Token)).Code != 250) return (false, "Postfix queue hiba.");
+
+                try { await writer.WriteLineAsync("QUIT"); } catch { }
+                Console.WriteLine($"[EMAIL ELKÜLDVE - LOCAL POSTFIX 127.0.0.1:25]: {settings.FromEmail} -> {toEmail} ({subject})");
+                return (true, "E-mail sikeresen elküldve.");
+            }
+            catch
+            {
+                return (false, "Helyi Postfix TCP nem elérhető.");
+            }
         }
 
         private static async Task<(bool Sent, string Message)> TrySendDirectToMxAsync(

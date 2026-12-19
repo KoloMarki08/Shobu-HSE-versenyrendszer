@@ -49,6 +49,10 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/></svg>
                 QR-Plakát
             </button>
+            <button type="button" id="btnAdminSecurity2fa" class="btn btn-outline" onclick="TatamiMaster.nyitKetlepcsosBiztonsagModal()" title="Face ID, Ujjlenyomat és Kétlépcsős azonosítás kezelése">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+                Face ID / 2FA
+            </button>
 
             <!-- További állomások és adatbázis műveletek letisztult menüben -->
             <details class="tm-header-menu" id="adminHeaderToolsMenu">
@@ -116,6 +120,9 @@
                 </button>
             </div>
         </div>
+
+        <!-- ADMIN 2FA BIZTONSÁGI JAVASLAT -->
+        <div id="adminTwoFactorBanner" class="pro-card" style="display:none;padding:12px 18px;margin-bottom:14px;border:1.5px solid #18181B;background:#FAF8F5;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
 
         <!-- ELBÍRÁLÁSRA VÁRÓ EDZŐI REGISZTRÁCIÓK FIGYELMEZTETŐ SÁV -->
         <div id="pendingCoachAlertBanner" class="pro-card" style="display:none;padding:12px 18px;margin-bottom:16px;border:1.5px solid #990000;background:#FAF5F5;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;"></div>
@@ -276,29 +283,29 @@
                     <div class="admin-form-grid">
                         <div class="admin-field-group admin-col-3">
                             <label class="admin-field-label" for="ujVersenyzoNev">Teljes név *</label>
-                            <input type="text" id="ujVersenyzoNev" placeholder="Pl. Kovács Bence" class="input-field">
+                            <input type="text" id="ujVersenyzoNev" placeholder="Pl. Kovács Bence" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-3">
-                            <label class="admin-field-label" for="ujVersenyzoKlub">Klub / Egyesület</label>
-                            <input type="text" id="ujVersenyzoKlub" placeholder="Pl. Shobu HSE" class="input-field">
+                            <label class="admin-field-label" for="ujVersenyzoKlub">Klub / Egyesület *</label>
+                            <input type="text" id="ujVersenyzoKlub" placeholder="Pl. Shobu HSE" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-2">
-                            <label class="admin-field-label" for="ujVersenyzoOv">Övfokozat</label>
-                            <input type="text" id="ujVersenyzoOv" placeholder="Pl. 4. kyu" class="input-field">
+                            <label class="admin-field-label" for="ujVersenyzoOv">Övfokozat *</label>
+                            <input type="text" id="ujVersenyzoOv" placeholder="Pl. 4. kyu" class="input-field" required>
                         </div>
                         <div class="admin-field-group admin-col-1">
-                            <label class="admin-field-label" for="ujVersenyzoSuly">Súly (kg)</label>
-                            <input type="number" id="ujVersenyzoSuly" placeholder="65" class="input-field" oninput="frissitAdminKategoriaAjanlas()">
+                            <label class="admin-field-label" for="ujVersenyzoSuly">Súly (kg) *</label>
+                            <input type="number" id="ujVersenyzoSuly" placeholder="65" min="10" max="250" class="input-field" oninput="frissitAdminKategoriaAjanlas()" required>
                         </div>
                         <div class="admin-field-group admin-col-2">
                             <label class="admin-field-label" for="ujVersenyzoSzulDatum">Születési dátum *</label>
-                            <input type="date" id="ujVersenyzoSzulDatum" class="input-field" oninput="szinkronizalAdminSzulDatum()" onchange="szinkronizalAdminSzulDatum()">
+                            <input type="date" id="ujVersenyzoSzulDatum" class="input-field" oninput="szinkronizalAdminSzulDatum()" onchange="szinkronizalAdminSzulDatum()" required>
                             <input type="hidden" id="ujVersenyzoSzulEv" value="">
                         </div>
                         <div class="admin-field-group admin-col-1">
-                            <label class="admin-field-label" for="ujVersenyzoNem">Nem</label>
-                            <select id="ujVersenyzoNem" class="input-field" onchange="frissitAdminKategoriaAjanlas()">
-                                <option value="">Mind</option>
+                            <label class="admin-field-label" for="ujVersenyzoNem">Nem *</label>
+                            <select id="ujVersenyzoNem" class="input-field" onchange="frissitAdminKategoriaAjanlas()" required>
+                                <option value="">-- Válassz --</option>
                                 <option value="Férfi">Férfi</option>
                                 <option value="Női">Női</option>
                             </select>
@@ -820,8 +827,8 @@
                             <input type="text" id="emailFromName" class="input-field" value="TatamiMaster Versenyrendszer">
                         </div>
                         <div class="admin-field-group admin-col-4">
-                            <label class="admin-field-label" for="emailReplyTo">Válaszcím (Reply-To)</label>
-                            <input type="email" id="emailReplyTo" class="input-field" placeholder="Pl. sajat.email@gmail.com">
+                            <label class="admin-field-label" for="emailReplyTo">Válaszcím (Reply-To – hagyd üresen a spam elkerüléséhez!)</label>
+                            <input type="email" id="emailReplyTo" class="input-field" placeholder="Hagyd üresen (Gmail cím -2.5 spam pontot okoz)">
                         </div>
 
                         <div class="admin-field-group admin-col-3">
@@ -869,10 +876,10 @@
 
     </main>
 
-    <script src="../JS/core.js?v=20261124_v3"></script>
+    <script src="../JS/core.js?v=20261209_2fa2"></script>
     <script src="../JS/auth.js?v=20261124_v3"></script>
     <script src="../JS/tabs.js?v=20261124_v3"></script>
-    <script src="../JS/admin_adatok.js?v=20261124_v3"></script>
+    <script src="../JS/admin_adatok.js?v=20261209_req1"></script>
 </body>
 
 </html>

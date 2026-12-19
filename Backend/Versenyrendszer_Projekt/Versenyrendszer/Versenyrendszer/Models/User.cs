@@ -17,5 +17,8 @@
         public string IkoMembership { get; set; } = string.Empty;
         public string RejectionReason { get; set; } = string.Empty;
         public string RegisteredAt { get; set; } = string.Empty;
+        public bool TwoFactorEnabled { get; set; } = false;
+        public string RecoveryCodesJson { get; set; } = string.Empty;
+        public string TotpSecret { get; set; } = string.Empty;
     }
 }

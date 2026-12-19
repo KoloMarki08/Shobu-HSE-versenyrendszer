@@ -27,8 +27,43 @@ function frissitSuperAdminResetGombok() {
     if (emptyBtn) emptyBtn.style.display = engedelyezett ? '' : 'none';
 }
 
+async function frissitAdmin2faBanner() {
+    const banner = document.getElementById('adminTwoFactorBanner');
+    const hdrBtn = document.getElementById('btnAdminSecurity2fa');
+    if (!banner) return;
+    try {
+        const res = await TatamiMaster._webAuthnApiFetch('WebAuthn/status', 'GET');
+        if (!res.ok) return;
+        const active = Boolean(res.data && res.data.twoFactorEnabled);
+        if (hdrBtn) {
+            hdrBtn.innerHTML = `${TatamiMaster.icon('fingerprint', 15)} ${active ? 'Face ID / 2FA (Aktív)' : 'Face ID / 2FA'}`;
+        }
+        const dismissed = sessionStorage && sessionStorage.getItem('tmDismissAdmin2faBanner') === '1';
+        if (!active && !dismissed) {
+            banner.style.display = 'flex';
+            banner.innerHTML = `
+                <div style="display:flex;align-items:center;gap:10px;color:#18181B;font-size:0.9rem;">
+                    ${TatamiMaster.icon('fingerprint', 18)}
+                    <span><strong>Biztonsági javaslat ADMIN fiókhoz:</strong> Kapcsold be a kétlépcsős <strong>Face ID / Ujjlenyomat / Windows Hello</strong> védelmet az admin belépéshez!</span>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <button type="button" class="btn btn-outline-green" style="padding:7px 14px;font-weight:800;font-size:0.84rem;" onclick="TatamiMaster.nyitKetlepcsosBiztonsagModal()">
+                        Beállítás most
+                    </button>
+                    <button type="button" class="btn btn-outline" style="padding:7px 10px;font-size:0.8rem;" onclick="try{sessionStorage.setItem('tmDismissAdmin2faBanner','1');}catch(e){} document.getElementById('adminTwoFactorBanner').style.display='none';">
+                        Később
+                    </button>
+                </div>
+            `;
+        } else {
+            banner.style.display = 'none';
+        }
+    } catch (e) {}
+}
+
 window.onload = function() {
     frissitSuperAdminResetGombok();
+    frissitAdmin2faBanner();
     const datumInput = document.getElementById('adminUjVersenyDatum');
     if (datumInput && !datumInput.value) {
         datumInput.value = new Date().toISOString().split('T')[0];
@@ -1307,19 +1342,32 @@ async function hozzadVersenyzo() {
     }
 
     const nev = document.getElementById('ujVersenyzoNev').value.trim();
-    const klub = document.getElementById('ujVersenyzoKlub').value.trim() || "Shobu HSE";
-    const ov = document.getElementById('ujVersenyzoOv').value.trim() || "10. kyu";
-    const suly = parseInt(document.getElementById('ujVersenyzoSuly').value) || 60;
-    const nyersSzul = lekerAdminUrlapSzulErtek() || '2008';
-    const szulNorm = TatamiMaster.normalizalSzulDatum(nyersSzul);
-    const szulEv = szulNorm.birthYear || 2008;
-    const szulDatum = szulNorm.hasFullDate ? szulNorm.birthDate : '';
-    const nem = document.getElementById('ujVersenyzoNem')?.value || '';
+    const klub = document.getElementById('ujVersenyzoKlub').value.trim();
+    const ov = document.getElementById('ujVersenyzoOv').value.trim();
+    const sulyRaw = document.getElementById('ujVersenyzoSuly').value.trim();
+    const suly = parseInt(sulyRaw, 10);
+    const szulDatumRaw = (document.getElementById('ujVersenyzoSzulDatum')?.value || '').trim();
+    const nem = (document.getElementById('ujVersenyzoNem')?.value || '').trim();
 
-    if (!nev) {
-        TatamiMaster.toast("Add meg a versenyző nevét!", "figyelem");
+    if (!nev || !klub || !ov || !sulyRaw || isNaN(suly) || suly <= 0 || !szulDatumRaw || !nem) {
+        const hianyzok = [];
+        if (!nev) hianyzok.push('Teljes név');
+        if (!klub) hianyzok.push('Klub / Egyesület');
+        if (!ov) hianyzok.push('Övfokozat');
+        if (!sulyRaw || isNaN(suly) || suly <= 0) hianyzok.push('Súly (kg)');
+        if (!szulDatumRaw) hianyzok.push('Születési dátum');
+        if (!nem) hianyzok.push('Nem');
+        TatamiMaster.toast(`Minden mező kitöltése kötelező! Hiányzik: ${hianyzok.join(', ')}.`, "figyelem");
         return;
     }
+
+    const szulNorm = TatamiMaster.normalizalSzulDatum(szulDatumRaw);
+    if (!szulNorm.hasFullDate || !szulNorm.birthYear) {
+        TatamiMaster.toast("Adj meg érvényes születési dátumot (Év-Hónap-Nap)!", "figyelem");
+        return;
+    }
+    const szulEv = szulNorm.birthYear;
+    const szulDatum = szulNorm.birthDate;
 
     const kijeloltKatIdk = Array.from(document.querySelectorAll('.admin-uj-kat-cb:checked')).map(cb => parseInt(cb.value));
 
@@ -1337,7 +1385,11 @@ async function hozzadVersenyzo() {
         }
 
         document.getElementById('ujVersenyzoNev').value = '';
+        document.getElementById('ujVersenyzoKlub').value = '';
+        document.getElementById('ujVersenyzoOv').value = '';
         document.getElementById('ujVersenyzoSuly').value = '';
+        const nemEl = document.getElementById('ujVersenyzoNem');
+        if (nemEl) nemEl.value = '';
         const szulDatumEl = document.getElementById('ujVersenyzoSzulDatum');
         if (szulDatumEl) szulDatumEl.value = '';
         const szulEvEl = document.getElementById('ujVersenyzoSzulEv');
@@ -3761,6 +3813,12 @@ function renderEdzoRegisztraciokAdmin() {
         const rejectBtn = st !== 'REJECTED'
             ? `<button type="button" class="btn btn-danger" style="padding:5px 10px;font-size:0.78rem;" onclick="elutasitEdzoRegisztracio(${u.id})">${TatamiMaster.icon('x', 13)} Elutasítás + E-mail</button>`
             : '';
+        const twoFaBadge = u.twoFactorEnabled
+            ? `<div style="margin-top:4px;"><span style="background:#DCFCE7;color:#166534;border:1px solid #86EFAC;padding:2px 7px;border-radius:5px;font-size:0.72rem;font-weight:800;display:inline-flex;align-items:center;gap:4px;">${TatamiMaster.icon('fingerprint', 12)} 2FA AKTÍV</span></div>`
+            : '';
+        const reset2faBtn = u.twoFactorEnabled
+            ? `<button type="button" class="btn btn-outline" style="padding:5px 9px;font-size:0.76rem;" onclick="resetEdzoKetlepcsos(${u.id})" title="Elveszett telefon esetén a kétlépcsős 2FA törlése">${TatamiMaster.icon('key', 13)} 2FA Reset</button>`
+            : '';
 
         return `<tr style="${st === 'PENDING' ? 'background:#FFFBEB;' : ''}">
             <td>
@@ -3771,11 +3829,12 @@ function renderEdzoRegisztraciokAdmin() {
             <td>${klub}${branch}${orszag}</td>
             <td>${fokozat}${iko}</td>
             <td style="font-size:0.8rem;">${regIdo}</td>
-            <td>${stBadge}</td>
+            <td>${stBadge}${twoFaBadge}</td>
             <td style="white-space:nowrap;">
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                     ${approveBtn}
                     ${rejectBtn}
+                    ${reset2faBtn}
                     <button type="button" class="btn btn-outline" style="padding:5px 9px;font-size:0.76rem;" onclick="torolEdzoRegisztracio(${u.id})" title="Fiók végleges törlése">${TatamiMaster.icon('trash', 13)}</button>
                 </div>
             </td>
@@ -3834,6 +3893,17 @@ async function torolEdzoRegisztracio(userId) {
     const res = await TatamiMaster.apiSend(`Users/${userId}`, 'DELETE');
     if (res && res.ok) {
         TatamiMaster.toast(`${nev} fiókja törölve.`);
+        await betoltEdzoRegisztraciokAdmin();
+    }
+}
+
+async function resetEdzoKetlepcsos(userId) {
+    const u = globalEdzoFiokok.find(x => x.id === userId);
+    const nev = u ? (u.fullName || u.username) : ('#' + userId);
+    if (!confirm(`KÉTLÉPCSŐS AZONOSÍTÁS (2FA) VISSZAÁLLÍTÁSA:\n\nBiztosan törlöd ${nev} párosított Face ID / ujjlenyomat eszközeit és helyreállító kódjait?\n\nEzután újra csak jelszóval tud belépni, és új eszközt párosíthat.`)) return;
+    const res = await TatamiMaster.apiSend(`WebAuthn/admin/reset-user/${userId}`, 'POST', {});
+    if (res && res.ok) {
+        TatamiMaster.toast(`${nev} kétlépcsős (Face ID / Passkey) védelme visszaállítva.`);
         await betoltEdzoRegisztraciokAdmin();
     }
 }

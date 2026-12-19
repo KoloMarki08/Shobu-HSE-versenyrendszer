@@ -130,6 +130,7 @@ function ellenorizEdzoiMod() {
     const regBtn = document.getElementById('audienceRegisterBtn');
     const logoutBtn = document.getElementById('audienceLogoutBtn');
     const adminBtn = document.getElementById('audienceAdminBtn');
+    const securityBtn = document.getElementById('audienceSecurityBtn');
 
     if (user && user.role) {
         const r = user.role.toUpperCase();
@@ -137,6 +138,7 @@ function ellenorizEdzoiMod() {
         if (regBtn) regBtn.style.display = 'none';
         if (logoutBtn) logoutBtn.style.display = 'inline-flex';
         if (adminBtn) adminBtn.style.display = r === 'ADMIN' ? 'inline-flex' : 'none';
+        if (securityBtn) securityBtn.style.display = (r === 'ADMIN' || r === 'COACH' || r === 'EDZO') ? 'inline-flex' : 'none';
 
         if (r === 'COACH' || r === 'EDZO' || r === 'ADMIN') {
             if (edzoPanel) edzoPanel.style.display = 'block';
@@ -899,19 +901,37 @@ async function coachUjVersenyzoEsNevezes() {
     }
 
     const nev = document.getElementById('coachUjNev').value.trim();
-    const klub = document.getElementById('coachUjKlub').value.trim() || "Shobu HSE";
-    const ov = document.getElementById('coachUjOv').value.trim() || "10. kyu";
-    const suly = parseInt(document.getElementById('coachUjSuly').value) || 60;
-    const nyersSzul = lekerCoachUrlapSzulErtek() || '2008';
-    const szulNorm = TatamiMaster.normalizalSzulDatum(nyersSzul);
-    const szulEv = szulNorm.birthYear || 2008;
-    const szulDatum = szulNorm.hasFullDate ? szulNorm.birthDate : '';
-    const nem = document.getElementById('coachUjNem')?.value || '';
+    const klub = document.getElementById('coachUjKlub').value.trim();
+    const ov = document.getElementById('coachUjOv').value.trim();
+    const sulyRaw = document.getElementById('coachUjSuly').value.trim();
+    const suly = parseInt(sulyRaw, 10);
+    const szulDatumRaw = (document.getElementById('coachUjSzulDatum')?.value || '').trim();
+    const nem = (document.getElementById('coachUjNem')?.value || '').trim();
 
     const kijeloltKatIdk = Array.from(document.querySelectorAll('.coach-kat-cb:checked')).map(cb => parseInt(cb.value));
 
-    if (!nev || kijeloltKatIdk.length === 0) {
-        alert("Kérlek add meg a versenyző nevét, és pipálj be legalább 1 kategóriát (pl. Kata és/vagy Kumite)!");
+    if (!nev || !klub || !ov || !sulyRaw || isNaN(suly) || suly <= 0 || !szulDatumRaw || !nem) {
+        const hianyzok = [];
+        if (!nev) hianyzok.push('Teljes név');
+        if (!klub) hianyzok.push('Klub / Egyesület');
+        if (!ov) hianyzok.push('Övfokozat');
+        if (!sulyRaw || isNaN(suly) || suly <= 0) hianyzok.push('Súly (kg)');
+        if (!szulDatumRaw) hianyzok.push('Születési dátum');
+        if (!nem) hianyzok.push('Nem');
+        alert(`Minden mező kitöltése kötelező! Hiányzik: ${hianyzok.join(', ')}.`);
+        return;
+    }
+
+    const szulNorm = TatamiMaster.normalizalSzulDatum(szulDatumRaw);
+    if (!szulNorm.hasFullDate || !szulNorm.birthYear) {
+        alert("Adj meg érvényes születési dátumot (Év-Hónap-Nap)!");
+        return;
+    }
+    const szulEv = szulNorm.birthYear;
+    const szulDatum = szulNorm.birthDate;
+
+    if (kijeloltKatIdk.length === 0) {
+        alert("Kérlek pipálj be legalább 1 kategóriát (pl. Kata és/vagy Kumite)!");
         return;
     }
 
@@ -959,7 +979,10 @@ async function coachUjVersenyzoEsNevezes() {
 
         alert(`${nev} sikeresen regisztrálva, benevezve (${kijeloltKatIdk.length} kategóriába) és elmentve a Csapat-sablonba!`);
         document.getElementById('coachUjNev').value = '';
+        document.getElementById('coachUjOv').value = '';
         document.getElementById('coachUjSuly').value = '';
+        const nemEl = document.getElementById('coachUjNem');
+        if (nemEl) nemEl.value = '';
         const szulDatumEl = document.getElementById('coachUjSzulDatum');
         if (szulDatumEl) szulDatumEl.value = '';
         const szulEvEl = document.getElementById('coachUjSzulEv');
