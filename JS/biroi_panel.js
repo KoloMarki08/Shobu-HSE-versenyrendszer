@@ -721,6 +721,36 @@ function ellenorizAutomatikusGyozelem() {
         infoEl.innerText = statuszSzoveg;
         infoEl.style.color = statuszSzin;
     }
+    szinkronizalGyorsGyoztesGombok();
+}
+
+function valasztGyorsGyoztes(oldal) {
+    const sel = document.getElementById('gyoztesSelect');
+    if (sel) sel.value = oldal === 'shiro' ? 'shiro' : 'aka';
+    szinkronizalGyorsGyoztesGombok();
+}
+
+function szinkronizalGyorsGyoztesGombok() {
+    const sel = document.getElementById('gyoztesSelect');
+    const akaBtn = document.getElementById('btnQuickWinnerAka');
+    const shiroBtn = document.getElementById('btnQuickWinnerShiro');
+    if (!sel || !akaBtn || !shiroBtn) return;
+    const isShiro = sel.value === 'shiro';
+    akaBtn.classList.toggle('aka-active', !isShiro);
+    shiroBtn.classList.toggle('shiro-active', isShiro);
+}
+
+function frissitTimerToggleGomb() {
+    const btn = document.getElementById('btnTimerToggle');
+    if (!btn) return;
+    const fut = !!idozitoInterval;
+    btn.innerHTML = fut ? '&#9208; ÁLLJ (Yame) [Space]' : '&#9654; INDÍT (Hajime) [Space]';
+    btn.style.background = fut ? '#990000' : '#18181B';
+    btn.style.color = '#FAF8F5';
+}
+
+function toggleIdozito() {
+    idoStartPause();
 }
 
 function idoFormazas(mp) {
@@ -783,6 +813,7 @@ function idoInditas() {
             adatokMentese();
         }
     }, 1000);
+    frissitTimerToggleGomb();
     adatokMentese();
 }
 
@@ -790,6 +821,7 @@ function idoMegallitas() {
     const futott = !!idozitoInterval;
     clearInterval(idozitoInterval);
     idozitoInterval = null;
+    frissitTimerToggleGomb();
     if (futott) adatokMentese();
 }
 

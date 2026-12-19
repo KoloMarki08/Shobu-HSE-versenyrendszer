@@ -3012,3 +3012,130 @@ html, body {
         font-size: 1rem !important;
     }
 }
+
+/* ============================================================================
+   KOMPAKT, GYORS, ZAJMENTES MUNKAFELÜLET (UX / KATTINTÁSCSÖKKENTÉS)
+   ============================================================================ */
+.admin-card-subtitle {
+    display: none !important;
+}
+
+.admin-panel-card {
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+
+.admin-card-head {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+}
+
+.pro-card {
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+
+.data-table th,
+.data-table td {
+    padding: 8px 10px;
+}
+
+/* Soron belüli kategória chipek (× törlés) és +Kategória legördülő */
+.tm-inline-kat-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.tm-inline-kat-chip {
+    background: #F3F0EA;
+    border: 1px solid #CFC9BC;
+    color: #18181B;
+    padding: 2px 6px 2px 8px;
+    border-radius: 999px;
+    font-size: 0.77rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    line-height: 1.3;
+}
+
+.tm-inline-kat-chip.solo {
+    background: #FAF5F5;
+    color: #990000;
+    border-color: #990000;
+}
+
+.tm-inline-kat-x {
+    background: transparent;
+    border: none;
+    color: #990000;
+    font-size: 0.95rem;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+    border-radius: 50%;
+}
+
+.tm-inline-kat-x:hover {
+    background: rgba(153, 0, 0, 0.12);
+}
+
+.tm-inline-kat-add {
+    padding: 2px 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    border: 1px dashed #A1A1AA;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #18181B;
+    max-width: 150px;
+    cursor: pointer;
+}
+
+.tm-inline-kat-add:hover {
+    border-color: #18181B;
+    background: #FAF8F5;
+}
+
+/* Bírói Pult 1 kattintásos győztesválasztó pill gombok */
+.tm-winner-pill-group {
+    display: inline-flex;
+    border: 1.5px solid #18181B;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #FAF8F5;
+}
+
+.tm-winner-pill {
+    border: none;
+    background: transparent;
+    color: #18181B;
+    padding: 9px 18px;
+    font-size: 0.9rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+}
+
+.tm-winner-pill + .tm-winner-pill {
+    border-left: 1.5px solid #18181B;
+}
+
+.tm-winner-pill.aka-active {
+    background: #990000;
+    color: #FFFFFF;
+}
+
+.tm-winner-pill.shiro-active {
+    background: #18181B;
+    color: #FAF8F5;
+}
+
+.tm-winner-pill:hover:not(.aka-active):not(.shiro-active) {
+    background: #E4E0D7;
+}

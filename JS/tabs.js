@@ -38,6 +38,21 @@ function szinkronizalAktivTabJelolok(tabId) {
 }
 
 function openTab(evt, tabId, scrollToTabs = false) {
+    let targetDrawer = null;
+    let targetScrollEl = null;
+
+    if (tabId === 'tab-nevezesek') {
+        tabId = 'tab-versenyzok';
+        targetDrawer = document.getElementById('adminOsszesNevezesDrawer');
+        if (targetDrawer) {
+            targetDrawer.open = true;
+            targetScrollEl = targetDrawer;
+        }
+    } else if (tabId === 'tab-agrajz') {
+        tabId = 'tab-tatamik';
+        targetScrollEl = document.getElementById('agrajzPanelCard');
+    }
+
     const tabContents = document.getElementsByClassName('tab-content');
     for (let i = 0; i < tabContents.length; i++) {
         tabContents[i].style.display = 'none';
@@ -61,9 +76,9 @@ function openTab(evt, tabId, scrollToTabs = false) {
         evt.currentTarget.classList.add('active');
     }
 
-    if (scrollToTabs && target) {
+    if (scrollToTabs && (targetScrollEl || target)) {
         const navBar = document.getElementById('adminQuickStepNavBar');
-        const panelWrapper = target.closest('.admin-accordion-panel') || navBar || target;
+        const panelWrapper = targetScrollEl || target.closest('.admin-accordion-panel') || navBar || target;
         setTimeout(() => {
             panelWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }, 40);
