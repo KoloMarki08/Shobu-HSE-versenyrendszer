@@ -6,6 +6,6 @@
         public string Name { get; set; } = string.Empty; // Pl.: "V. Halas Kupa"
         public DateTime Date { get; set; }
         public string Status { get; set; } = string.Empty; // Pl.: "ÉLŐ / NYITVA"
-        public string Organizer { get; set; } = string.Empty; // Pl.: "Vácrátóti HSE - Tornai Bálint"
+        public string Organizer { get; set; } = string.Empty; // Pl.: "Shobu HSE"
     }
 }

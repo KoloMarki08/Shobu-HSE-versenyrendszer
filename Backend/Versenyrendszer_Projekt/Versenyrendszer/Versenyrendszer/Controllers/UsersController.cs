@@ -213,48 +213,8 @@ namespace Versenyrendszer.Controllers
             }
 
             var displayName = string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName;
-
-            if (user.TwoFactorEnabled && WebAuthnService.IsBiometricEligibleRole(normalizedRole))
-            {
-                var creds = await _context.WebAuthnCredentials
-                    .AsNoTracking()
-                    .Where(c => c.UserId == user.Id)
-                    .ToListAsync();
-                bool hasTotp = WebAuthnService.HasTotpConfigured(user);
-
-                if (creds.Count > 0 || hasTotp)
-                {
-                    object? mfaOptions = null;
-                    string mfaToken;
-                    if (creds.Count > 0)
-                    {
-                        mfaOptions = _webAuthn.CreateTwoFactorLoginOptions(
-                            HttpContext,
-                            _env.IsDevelopment(),
-                            user,
-                            creds,
-                            out mfaToken);
-                    }
-                    else
-                    {
-                        mfaToken = _webAuthn.IssueMfaSessionOnly(HttpContext, _env.IsDevelopment(), user);
-                    }
-
-                    return Ok(new
-                    {
-                        requiresTwoFactor = true,
-                        mfaToken,
-                        username = user.Username,
-                        displayName,
-                        role = normalizedRole,
-                        hasWebAuthn = creds.Count > 0,
-                        hasTotp,
-                        publicKey = mfaOptions,
-                        hasRecoveryCodes = WebAuthnService.CountRecoveryCodes(user) > 0
-                    });
-                }
-            }
-
+            // A felhasználó kérésére a kétlépcsős/Passkey beállítás mellett a sima jelszavas belépés is közvetlenül működik
+            // (a Passkey / Face ID gyorsbelépés választható alternatívaként aktív marad a belépőoldalon).
             var token = _auth.CreateToken(user);
             int passkeyCount = await _context.WebAuthnCredentials.AsNoTracking().CountAsync(c => c.UserId == user.Id);
             bool hasTotpActive = WebAuthnService.HasTotpConfigured(user);

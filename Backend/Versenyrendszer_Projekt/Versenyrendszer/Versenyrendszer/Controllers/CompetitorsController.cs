@@ -198,6 +198,18 @@ namespace Versenyrendszer.Controllers
                 {
                     return StatusCode(StatusCodes.Status403Forbidden, new { error = "A nevezés lezárult, a versenyző már nem törölhető!" });
                 }
+                bool hasMatch = await _context.Matches.AsNoTracking()
+                    .AnyAsync(m => m.Competitor1Id == id || m.Competitor2Id == id);
+                if (hasMatch)
+                {
+                    return BadRequest(new { error = "A versenyző már szerepel kisorsolt mérkőzésen, ezért edzőként nem törölhető. Kérd az adminisztrátort!" });
+                }
+            }
+
+            var relatedRegs = await _context.Registrations.Where(r => r.CompetitorId == id).ToListAsync();
+            if (relatedRegs.Count > 0)
+            {
+                _context.Registrations.RemoveRange(relatedRegs);
             }
 
             _context.Competitors.Remove(competitor);

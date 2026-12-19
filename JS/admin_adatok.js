@@ -44,7 +44,7 @@ async function frissitAdmin2faBanner() {
             banner.innerHTML = `
                 <div style="display:flex;align-items:center;gap:10px;color:#18181B;font-size:0.9rem;">
                     ${TatamiMaster.icon('fingerprint', 18)}
-                    <span><strong>Biztonsági javaslat ADMIN fiókhoz:</strong> Kapcsold be a kétlépcsős <strong>Face ID / Ujjlenyomat / Windows Hello</strong> védelmet az admin belépéshez!</span>
+                    <span><strong>Gyors belépés (opcionális):</strong> Beállíthatsz <strong>Face ID / Ujjlenyomat / Windows Hello</strong> belépést az admin fiókhoz — a jelszavas belépés ettől függetlenül továbbra is működik!</span>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;">
                     <button type="button" class="btn btn-outline-green" style="padding:7px 14px;font-weight:800;font-size:0.84rem;" onclick="TatamiMaster.nyitKetlepcsosBiztonsagModal()">
@@ -774,7 +774,7 @@ function szinkronizalAdminSzulDatum() {
             const kor = TatamiMaster.szamolVersenyzoKor(nyers);
             const ref = TatamiMaster.lekerAktivVersenyDatumEsKorSzabaly();
             const szabNev = ref.ageRule === 'EUROPEAN' ? 'Európai szabály' : 'Japán szabály';
-            korInfo.innerText = (kor !== null) ? `Versenynapon: ${kor} éves (${szabNev})` : '';
+            korInfo.innerText = (kor !== null) ? `Versenynapon (${ref.tournamentDateIso}): ${kor} éves (${szabNev})` : '';
         } else {
             korInfo.innerText = '';
         }
@@ -1572,9 +1572,10 @@ function kategoriakBetoltese() {
             let formatumHint = '';
             if (!isKataKat && indulokDb >= 2) {
                 if (TatamiMaster.isKumiteKormeccsLetszam(indulokDb)) {
-                    formatumHint = ` <span style="background:#FAF8F5;border:1px solid #CFC9BC;color:#27272A;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:700;">Körmérkőzés</span>`;
-                } else if (TatamiMaster.isKumiteHatFosLetszam(indulokDb)) {
-                    formatumHint = ` <span style="background:#FAF5F5;border:1px solid #990000;color:#990000;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:800;">6 fős Hibrid (3 selejtező + 3 fős döntő körmeccs)</span>`;
+                    formatumHint = ` <span style="background:#FAF8F5;border:1px solid #CFC9BC;color:#27272A;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:700;">Körmérkőzés (2–4 fő)</span>`;
+                } else if (TatamiMaster.isKumiteBrazilLetszam(indulokDb)) {
+                    const bCim = indulokDb === 5 ? '3–2' : '3–3';
+                    formatumHint = ` <span style="background:#FAF5F5;border:1px solid #990000;color:#990000;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:800;">Brazil módszer (${bCim} + rájátszás + 3-as döntő)</span>`;
                 } else {
                     formatumHint = ` <span style="background:#18181B;color:#FAF8F5;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:700;">Egyenes kiesés (7+ fő)</span>`;
                 }
@@ -1787,7 +1788,11 @@ function elonezetSulyBontas() {
 
         let keretSzin = '#CFC9BC';
         let hatterSzin = '#FAF8F5';
-        const kumiteModSzoveg = TatamiMaster.isKumiteKormeccsLetszam(db) ? 'Körmérkőzés' : 'Egyenes kiesés';
+        const kumiteModSzoveg = TatamiMaster.isKumiteKormeccsLetszam(db)
+            ? 'Körmérkőzés'
+            : (TatamiMaster.isKumiteBrazilLetszam(db)
+                ? `Brazil módszer (${db === 5 ? '3–2' : '3–3'})`
+                : 'Egyenes kiesés');
         let statuszBadge = `<span style="background:#18181B;color:#FAF8F5;padding:2px 7px;border-radius:10px;font-size:0.75rem;font-weight:700;">${TatamiMaster.icon('check', 12)} ${db} fő (${kumiteModSzoveg})</span>`;
 
         if (egyedulMaradtMost) {
@@ -2251,9 +2256,9 @@ function frissitKiemelesValaszto() {
     }
 
     const isKormeccs = !isKata && TatamiMaster.isKumiteKormeccsLetszam(indulok.length);
-    const isHatFosHibrid = !isKata && TatamiMaster.isKumiteHatFosLetszam(indulok.length);
+    const isBrazil = !isKata && TatamiMaster.isKumiteBrazilLetszam(indulok.length);
     if (formatSel && !isKata) {
-        formatSel.value = isKormeccs ? 'kormeccs' : (isHatFosHibrid ? 'hatfos_hibrid' : 'egyenes');
+        formatSel.value = isKormeccs ? 'kormeccs' : (isBrazil ? 'brazil' : 'egyenes');
     }
 
     const meccsSzamKormeccs = (indulok.length * (indulok.length - 1)) / 2;
@@ -2264,9 +2269,10 @@ function frissitKiemelesValaszto() {
 
     let kumiteFormatumLeiras = '';
     if (isKormeccs) {
-        kumiteFormatumLeiras = `<strong>2–5 fő (${indulok.length} fő) &rarr; AUTOMATIKUS KÖRMÉRKŐZÉS</strong> (mindenki küzd mindenkivel, összesen ${meccsSzamKormeccs} mérkőzés).`;
-    } else if (isHatFosHibrid) {
-        kumiteFormatumLeiras = `<strong>6 fő &rarr; 6 FŐS HIBRID RENDSZER (3 páros kieséses selejtező + a 3 győztes döntő körmérkőzése, összesen 6 mérkőzés; a 3 selejtezős vesztes kiesik).</strong>`;
+        kumiteFormatumLeiras = `<strong>2–4 fő (${indulok.length} fő) &rarr; AUTOMATIKUS KÖRMÉRKŐZÉS</strong> (mindenki küzd mindenkivel, összesen ${meccsSzamKormeccs} mérkőzés).`;
+    } else if (isBrazil) {
+        const csoportSzoveg = indulok.length === 5 ? '3–2 csoport (A: 3 fő, B: 2 fő, összesen 8 meccs)' : '3–3 csoport (A: 3 fő, B: 3 fő, összesen 10 meccs)';
+        kumiteFormatumLeiras = `<strong>${indulok.length} fő &rarr; BRAZIL MÓDSZER (${csoportSzoveg}):</strong> A1 és B1 egyből a 3 fős döntő körmérkőzésbe jut, <strong>A2 vs B2</strong> pedig rájátszásban küzd meg a 3. döntős helyért!`;
     } else {
         kumiteFormatumLeiras = `<strong>7+ fő (${indulok.length} fő, ${pozInfo ? pozInfo.agrajzMeret : 8}-as tábla) &rarr; AUTOMATIKUS EGYENES KIESÉSES ÁGRAJZ</strong> (4 kiemelt esetén a negyedek legtávolabbi széleire: <strong>${top4PozSzoveg} helyre</strong> kerülnek, így mind a 4 győzelme esetén az elődöntőben találkoznak!).`;
     }
@@ -2282,7 +2288,7 @@ function frissitKiemelesValaszto() {
            </div>`;
 
     cont.innerHTML = szabalyBanner +
-        `<div style="margin-bottom:6px;font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:6px;">${TatamiMaster.icon('star', 14)} Kiemelt versenyzők bepipálása (a bepipálás sorrendjében: 1., 2., 3., 4. kiemelt — egyenes kiesésben a negyedek legtávolabbi széleire kerülnek, 6 főnél külön selejtező párba, Katában a végén indulnak):</div>` +
+        `<div style="margin-bottom:6px;font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:6px;">${TatamiMaster.icon('star', 14)} Kiemelt versenyzők bepipálása (a bepipálás sorrendjében: 1., 2., 3., 4. kiemelt — egyenes kiesésben a negyedek legtávolabbi széleire kerülnek, 5–6 főnél Brazil módszerben külön csoportba kerülnek, Katában a végén indulnak):</div>` +
         `<div class="kat-checkbox-grid">` +
         indulok.map(v => `
             <label class="kat-check-item">
@@ -2346,15 +2352,18 @@ async function kategoriaSorsolasa() {
         for (let v of kataSorrend) {
             generalt.push({ categoryId: katId, tatamiId, competitor1Id: v.id, competitor2Id: null, matchOrder: sorszam++, isFinished: false, winnerId: null });
         }
-    } else if (formatum === 'kormeccs' || (TatamiMaster.isKumiteKormeccsLetszam(rendezett.length) && formatum !== 'egyenes' && formatum !== 'hatfos_hibrid')) {
-        // Kyokushin Kumite szabály: 2, 3, 4, 5 főnél körmérkőzés van!
+    } else if (formatum === 'kormeccs' || (TatamiMaster.isKumiteKormeccsLetszam(rendezett.length) && formatum !== 'egyenes' && formatum !== 'brazil' && formatum !== 'hatfos_hibrid')) {
+        // Kyokushin Kumite szabály: 2, 3, 4 főnél körmérkőzés van!
         for (let i = 0; i < rendezett.length; i++) {
             for (let j = i + 1; j < rendezett.length; j++) {
                 generalt.push({ categoryId: katId, tatamiId, competitor1Id: rendezett[i].id, competitor2Id: rendezett[j].id, matchOrder: sorszam++, isFinished: false, winnerId: null });
             }
         }
-    } else if (rendezett.length === 6 && (formatum === 'hatfos_hibrid' || formatum === 'egyenes')) {
-        // 6 fős Kumite kategória: 3 páros kieséses selejtező -> a 3 győztes döntő körmérkőzése (a 3 vesztes kiesik)
+    } else if (TatamiMaster.isKumiteBrazilLetszam(rendezett.length) && (formatum === 'brazil' || formatum === 'egyenes')) {
+        // 5 fős (3-2) és 6 fős (3-3) Brazil módszer: A1/B1 a 3-as döntőbe, A2 vs B2 rájátszás a 3. helyért
+        generalt = TatamiMaster.generalBrazilKumiteMeccsek(katId, tatamiId, kiemeltek, tobbiek, sorszam);
+    } else if (rendezett.length === 6 && formatum === 'hatfos_hibrid') {
+        // Legacy 6 fős hibrid
         generalt = TatamiMaster.generalHatFosKumiteHibridMeccsek(katId, tatamiId, kiemeltek, tobbiek, sorszam);
     } else {
         // 7+ fős Kumite kategória: klasszikus egyenes kieséses ágrajz
@@ -2761,7 +2770,8 @@ function rajzolAgrajz() {
     let fordulok = [];
     let n = katMeccsek.length;
     let isAgrajz = TatamiMaster.isKumiteAgrajz(katMeccsek);
-    let isHatFosHibrid = !isAgrajz && TatamiMaster.isKumiteHatFosHibrid(katMeccsek);
+    let brazilInfo = !isAgrajz ? TatamiMaster.elemziBrazilKumiteStruktura(katMeccsek) : null;
+    let isHatFosHibrid = !isAgrajz && !brazilInfo && TatamiMaster.isKumiteHatFosHibrid(katMeccsek);
 
     if (isAgrajz) {
         let korMeret = (n + 1) / 2;
@@ -2771,6 +2781,10 @@ function rajzolAgrajz() {
             idx += korMeret;
             korMeret /= 2;
         }
+    } else if (brazilInfo) {
+        fordulok.push([...brazilInfo.csoportA, ...brazilInfo.csoportB]);
+        fordulok.push([brazilInfo.rajatszas]);
+        fordulok.push(brazilInfo.donto);
     } else if (isHatFosHibrid) {
         fordulok.push(katMeccsek.slice(0, 3));
         fordulok.push(katMeccsek.slice(3, 6));
@@ -2784,29 +2798,41 @@ function rajzolAgrajz() {
             ${TatamiMaster.icon('git-branch', 15)}
             <span><strong>Lebonyolítási forma: Egyenes kieséses ágrajz</strong> (7+ fős Kumite kategória – összesen ${n} mérkőzés).</span>
            </div>`
-        : (isHatFosHibrid
+        : (brazilInfo
             ? `<div class="tm-print-hide-note" style="margin-bottom:12px;padding:10px 14px;background:#FAF5F5;border:1.5px solid #990000;border-radius:8px;font-size:0.86rem;color:#18181B;display:flex;align-items:center;gap:8px;">
                 ${TatamiMaster.icon('git-branch', 15)}
-                <span><strong>Lebonyolítási forma: 6 fős Hibrid Rendszer</strong> (1. kör: 3 páros kieséses selejtező &rarr; 2. kör: a 3 győztes döntő körmérkőzése az 1–3. helyért; a 3 vesztes kiesik).</span>
+                <span><strong>Lebonyolítási forma: ${brazilInfo.cimke}</strong> &rarr; A1 és B1 egyből a 3 fős döntő körmérkőzésbe jut, <strong>A2 vs B2</strong> megküzd a 3. döntős helyért!</span>
                </div>`
-            : `<div class="tm-print-hide-note" style="margin-bottom:12px;padding:10px 14px;background:#FAF8F5;border:1px solid #CFC9BC;border-radius:8px;font-size:0.86rem;color:#18181B;display:flex;align-items:center;gap:8px;">
-                ${TatamiMaster.icon('refresh', 15)}
-                <span><strong>Lebonyolítási forma: Körmérkőzés (Mindenki mindenkivel)</strong> – 2–5 fős Kumite kategória (${n} mérkőzés + élő tabella).</span>
-               </div>`);
+            : (isHatFosHibrid
+                ? `<div class="tm-print-hide-note" style="margin-bottom:12px;padding:10px 14px;background:#FAF5F5;border:1.5px solid #990000;border-radius:8px;font-size:0.86rem;color:#18181B;display:flex;align-items:center;gap:8px;">
+                    ${TatamiMaster.icon('git-branch', 15)}
+                    <span><strong>Lebonyolítási forma: 6 fős Hibrid Rendszer</strong> (1. kör: 3 páros kieséses selejtező &rarr; 2. kör: a 3 győztes döntő körmérkőzése az 1–3. helyért; a 3 vesztes kiesik).</span>
+                   </div>`
+                : `<div class="tm-print-hide-note" style="margin-bottom:12px;padding:10px 14px;background:#FAF8F5;border:1px solid #CFC9BC;border-radius:8px;font-size:0.86rem;color:#18181B;display:flex;align-items:center;gap:8px;">
+                    ${TatamiMaster.icon('refresh', 15)}
+                    <span><strong>Lebonyolítási forma: Körmérkőzés (Mindenki mindenkivel)</strong> – 2–4 fős Kumite kategória (${n} mérkőzés + élő tabella).</span>
+                   </div>`));
 
     const hibridDontoPlaceholder = (dontoIdx, oldal) => {
         if (dontoIdx === 0) return oldal === 1 ? '1. selejtező győztese' : '2. selejtező győztese';
         if (dontoIdx === 1) return oldal === 1 ? '1. selejtező győztese' : '3. selejtező győztese';
         return oldal === 1 ? '2. selejtező győztese' : '3. selejtező győztese';
     };
+    const brazilDontoPlaceholder = (dontoIdx, oldal) => {
+        if (dontoIdx === 0) return oldal === 1 ? 'A1 (A csoport 1.)' : 'B1 (B csoport 1.)';
+        if (dontoIdx === 1) return oldal === 1 ? 'A1 (A csoport 1.)' : 'A2–B2 győztese';
+        return oldal === 1 ? 'B1 (B csoport 1.)' : 'A2–B2 győztese';
+    };
 
-    let html = formatumFejlec + `<div class="bracket-wrapper ${(isAgrajz || isHatFosHibrid) ? 'is-elimination' : ''}">`;
+    let html = formatumFejlec + `<div class="bracket-wrapper ${(isAgrajz || isHatFosHibrid || brazilInfo) ? 'is-elimination' : ''}">`;
     fordulok.forEach((f, r) => {
         let korCim = isAgrajz
             ? (r === fordulok.length - 1 ? `${TatamiMaster.icon('trophy', 15)} Döntő` : (r === fordulok.length - 2 ? "Elődöntők" : (r + 1) + ". Forduló"))
-            : (isHatFosHibrid
-                ? (r === 0 ? "1. Forduló: 3 Páros Kieséses Selejtező (Győztesek továbbjutnak)" : `${TatamiMaster.icon('trophy', 15)} Döntő Körmérkőzés (A 3 győztes között az 1–3. helyért)`)
-                : "Körmérkőzések (2–5 főig mindenki mindenkivel)");
+            : (brazilInfo
+                ? (r === 0 ? `1. Csoportkör (A: 3 fő, B: ${brazilInfo.tipus === 'BRAZIL_5' ? '2 fő' : '3 fő'})` : (r === 1 ? '2. Rájátszás (A2 vs B2)' : `${TatamiMaster.icon('trophy', 15)} 3. Döntő Körmérkőzés (1–3. helyért)`))
+                : (isHatFosHibrid
+                    ? (r === 0 ? "1. Forduló: 3 Páros Kieséses Selejtező (Győztesek továbbjutnak)" : `${TatamiMaster.icon('trophy', 15)} Döntő Körmérkőzés (A 3 győztes között az 1–3. helyért)`)
+                    : "Körmérkőzések (2–4 főig mindenki mindenkivel)"));
 
         html += `<div class="bracket-round"><h4>${korCim}</h4><div class="bracket-round-matches">`;
         f.forEach((m, mIdxInRound) => {
@@ -2819,20 +2845,33 @@ function rajzolAgrajz() {
 
             const akaNevHtml = m.competitor1Id
                 ? nevKeres(m.competitor1Id)
-                : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdxInRound, 1)}</em>` : 'Várakozik...');
+                : (brazilInfo
+                    ? `<em style="color:#52525B;">${r === 1 ? 'A2 (A csoport 2.)' : brazilDontoPlaceholder(mIdxInRound, 1)}</em>`
+                    : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdxInRound, 1)}</em>` : 'Várakozik...'));
             const shiroNevHtml = m.competitor2Id
                 ? ('<span class="fighter-tag shiro-tag">SHIRO</span>' + nevKeres(m.competitor2Id))
                 : (isBye
                     ? '<em style="color:#71717A;">Erőnyerő</em>'
-                    : (isHatFosHibrid && r === 1
-                        ? `<span class="fighter-tag shiro-tag">SHIRO</span><em style="color:#52525B;">${hibridDontoPlaceholder(mIdxInRound, 2)}</em>`
-                        : '<span class="fighter-tag shiro-tag">SHIRO</span>Várakozik...'));
+                    : (brazilInfo
+                        ? `<span class="fighter-tag shiro-tag">SHIRO</span><em style="color:#52525B;">${r === 1 ? 'B2 (B csoport 2.)' : brazilDontoPlaceholder(mIdxInRound, 2)}</em>`
+                        : (isHatFosHibrid && r === 1
+                            ? `<span class="fighter-tag shiro-tag">SHIRO</span><em style="color:#52525B;">${hibridDontoPlaceholder(mIdxInRound, 2)}</em>`
+                            : '<span class="fighter-tag shiro-tag">SHIRO</span>Várakozik...')));
+
+            let extraCimke = '';
+            if (brazilInfo) {
+                if (r === 0) extraCimke = mIdxInRound < 3 ? ' (A csop.)' : ' (B csop.)';
+                else if (r === 1) extraCimke = ' (A2–B2 rájátszás)';
+                else extraCimke = ` (${mIdxInRound + 1}. döntő meccs)`;
+            } else if (isHatFosHibrid) {
+                extraCimke = r === 0 ? ` (${mIdxInRound + 1}. selejtező)` : ` (${mIdxInRound + 1}. döntő körmeccs)`;
+            }
 
             html += `
                 <div class="bracket-slot">
                     <div class="bracket-match ${m.isFinished ? 'finished' : ''}">
                         <div style="background:#F3F0EA;border-bottom:1px solid #E4E0D7;padding:5px 12px;font-size:0.78rem;font-weight:700;color:#3F3F46;display:flex;justify-content:space-between;align-items:center;gap:6px;">
-                            <span>Mérkőzés #${m.matchOrder}${isHatFosHibrid ? (r === 0 ? ` (${mIdxInRound + 1}. selejtező)` : ` (${mIdxInRound + 1}. döntő körmeccs)`) : ''}</span>
+                            <span>Mérkőzés #${m.matchOrder}${extraCimke}</span>
                             <span style="display:inline-flex;align-items:center;gap:6px;">
                                 <span>${m.isFinished ? modCimke : ''}</span>
                                 ${(m.isFinished && !isBye) ? `<button type="button" class="btn btn-outline tm-print-hide-note" style="padding:1px 7px;font-size:0.7rem;" onclick="meccsUjranyitasaReset(${m.id})">Újranyitás</button>` : ''}
@@ -2854,7 +2893,26 @@ function rajzolAgrajz() {
     });
     html += `</div>`;
 
-    if (!isAgrajz) {
+    if (brazilInfo) {
+        const renderKisTab = (cim, meccsekLista) => {
+            const tab = TatamiMaster.szamolCsoportTabella(meccsekLista, kumiteAdatok);
+            return `<div class="tm-rr-standings-wrap" style="flex:1;min-width:260px;background:#FAF8F5;border:1px solid #CFC9BC;border-radius:10px;padding:12px 14px;">
+                <h4 style="margin:0 0 8px 0;font-size:0.94rem;color:#18181B;">${cim}</h4>
+                <table class="data-table" style="margin-bottom:0;font-size:0.84rem;">
+                    <thead><tr><th>Hely</th><th>Versenyző (Klub)</th><th>Meccs</th><th>Gy</th><th>V</th><th>Pont</th></tr></thead>
+                    <tbody>${tab.map((t, i) => {
+                        const v = globalVersenyzok.find(x => x.id === t.id);
+                        return `<tr style="${i === 0 && t.gy > 0 ? 'background:#F3F0EA;font-weight:700;' : ''}"><td><strong>${i + 1}.</strong></td><td>${v ? TatamiMaster.escapeHtml(v.name + ' (' + v.club + ')') : '#' + t.id}</td><td>${t.lejatszott}</td><td><strong>${t.gy}</strong></td><td>${t.v}</td><td><strong style="background:#18181B;color:#FAF8F5;padding:1px 7px;border-radius:5px;">${t.sulyPont} pt</strong></td></tr>`;
+                    }).join('')}</tbody>
+                </table>
+            </div>`;
+        };
+        html += `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:18px;">
+            ${renderKisTab('A csoport tabella (A1 → Döntő, A2 → Rájátszás)', brazilInfo.csoportA)}
+            ${renderKisTab('B csoport tabella (B1 → Döntő, B2 → Rájátszás)', brazilInfo.csoportB)}
+            ${renderKisTab('3 fős Döntő Körmérkőzés (1–3. helyért)', brazilInfo.donto)}
+        </div>`;
+    } else if (!isAgrajz) {
         const tabellaMeccsek = isHatFosHibrid ? katMeccsek.slice(3, 6) : katMeccsek;
         let stat = {};
         for (let m of tabellaMeccsek) {
@@ -3499,6 +3557,46 @@ async function meccsUjranyitasaReset(matchId, skipConfirm = false) {
                     break;
                 }
             }
+        } else if (TatamiMaster.isKumiteBrazilRendszer(katMeccsek)) {
+            const br = TatamiMaster.elemziBrazilKumiteStruktura(katMeccsek);
+            const inA = br.csoportA.some(x => x.id === m.id);
+            const inB = br.csoportB.some(x => x.id === m.id);
+            if (inA) {
+                const slotok = [
+                    { m: br.rajatszas, mezo: 'competitor1Id' },
+                    { m: br.donto[0], mezo: 'competitor1Id' },
+                    { m: br.donto[1], mezo: 'competitor1Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] !== null) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaMeccsPayload(sl.m));
+                    }
+                }
+            } else if (inB) {
+                const slotok = [
+                    { m: br.rajatszas, mezo: 'competitor2Id' },
+                    { m: br.donto[0], mezo: 'competitor2Id' },
+                    { m: br.donto[2], mezo: 'competitor1Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] !== null) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaMeccsPayload(sl.m));
+                    }
+                }
+            } else if (br.rajatszas && br.rajatszas.id === m.id) {
+                const slotok = [
+                    { m: br.donto[1], mezo: 'competitor2Id' },
+                    { m: br.donto[2], mezo: 'competitor2Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] === regiGyoztesId) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaMeccsPayload(sl.m));
+                    }
+                }
+            }
         } else if (TatamiMaster.isKumiteHatFosHibrid(katMeccsek)) {
             const selIdx = katMeccsek.slice(0, 3).findIndex(x => x.id === m.id);
             if (selIdx !== -1) {
@@ -3670,15 +3768,15 @@ async function osszesKategoriaAutomatikusSorsolasa() {
                 generalt.push({ categoryId: kat.id, tatamiId: tId, competitor1Id: v.id, competitor2Id: null, matchOrder: sorszamMap[tId]++, isFinished: false, winnerId: null });
             }
         } else if (TatamiMaster.isKumiteKormeccsLetszam(kevert.length)) {
-            // 2..5 főnél a Kumitében körmérkőzés van!
+            // 2..4 főnél a Kumitében körmérkőzés van!
             for (let i = 0; i < kevert.length; i++) {
                 for (let j = i + 1; j < kevert.length; j++) {
                     generalt.push({ categoryId: kat.id, tatamiId: tId, competitor1Id: kevert[i].id, competitor2Id: kevert[j].id, matchOrder: sorszamMap[tId]++, isFinished: false, winnerId: null });
                 }
             }
-        } else if (TatamiMaster.isKumiteHatFosLetszam(kevert.length)) {
-            // 6 főnél: 3 páros kieséses selejtező -> a 3 győztes döntő körmérkőzése (összesen 6 meccs)
-            generalt = TatamiMaster.generalHatFosKumiteHibridMeccsek(kat.id, tId, [], kevert, sorszamMap[tId]);
+        } else if (TatamiMaster.isKumiteBrazilLetszam(kevert.length)) {
+            // 5 fős (3-2) és 6 fős (3-3) Brazil módszer
+            generalt = TatamiMaster.generalBrazilKumiteMeccsek(kat.id, tId, [], kevert, sorszamMap[tId]);
             sorszamMap[tId] += generalt.length;
         } else {
             // 7+ főnél: egyenes kieséses ágrajz

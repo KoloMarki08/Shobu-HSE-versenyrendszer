@@ -113,11 +113,32 @@ using (var scope = app.Services.CreateScope())
             db.Tournaments.Add(new Tournament
             {
                 Name = "Shobu HSE Országos Bajnokság 2026",
-                Date = new DateTime(2026, 5, 20),
+                Date = DateTime.UtcNow.Date,
                 Status = "ÉLŐ / NYITVA",
-                Organizer = "Vácrátóti HSE - Tornai Bálint"
+                Organizer = "Shobu HSE"
             });
             db.SaveChanges();
+        }
+        else
+        {
+            var alapVerseny = db.Tournaments.FirstOrDefault(t => t.Id == 1);
+            if (alapVerseny != null)
+            {
+                bool updated = false;
+                if (string.Equals(alapVerseny.Organizer?.Trim(), "Vácrátóti HSE - Tornai Bálint", StringComparison.OrdinalIgnoreCase))
+                {
+                    alapVerseny.Organizer = "Shobu HSE";
+                    updated = true;
+                }
+                if (alapVerseny.Date.Date == new DateTime(2026, 5, 20) &&
+                    DateTime.UtcNow.Date > alapVerseny.Date.Date &&
+                    !(alapVerseny.Status ?? string.Empty).Contains("LEZÁR", StringComparison.OrdinalIgnoreCase))
+                {
+                    alapVerseny.Date = DateTime.UtcNow.Date;
+                    updated = true;
+                }
+                if (updated) db.SaveChanges();
+            }
         }
 
         if (!db.Tatamis.Any())

@@ -169,7 +169,7 @@ function ujVersenyGyorsLetrehozas() {
             <input type="text" id="modVersenyNev" class="input-field" style="width:100%;margin-bottom:12px;" value="V. Halas Kupa">
 
             <label style="font-weight:700;font-size:0.85rem;display:block;margin-bottom:4px;">Szervező*</label>
-            <input type="text" id="modVersenySzervezo" class="input-field" style="width:100%;margin-bottom:12px;" value="Vácrátóti HSE - Tornai Bálint">
+            <input type="text" id="modVersenySzervezo" class="input-field" style="width:100%;margin-bottom:12px;" value="Shobu HSE">
 
             <div style="display:flex;gap:10px;margin-bottom:12px;">
                 <div style="flex:1;">

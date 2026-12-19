@@ -113,11 +113,25 @@ function frissitEdzoiNevezesZarolasUI() {
             : `<span style="background:#18181B;color:#FAF8F5;padding:5px 12px;border-radius:6px;font-size:0.82rem;font-weight:700;display:inline-flex;align-items:center;gap:6px;">${TatamiMaster.icon('unlock', 14)} NEVEZÉS NYITVA</span>`);
     }
     if (urlapok) {
-        urlapok.style.opacity = lezarva ? '0.45' : '1';
-        urlapok.style.pointerEvents = lezarva ? 'none' : 'auto';
-        urlapok.querySelectorAll('input, select, button').forEach(el => {
-            el.disabled = lezarva;
+        urlapok.style.opacity = '1';
+        urlapok.style.pointerEvents = 'auto';
+        ['coachCsapatSablonBox', 'coachEgyeniNevezesBox', 'coachTeamKataBox', 'coachUtolagosNevezesBox'].forEach(boxId => {
+            const box = document.getElementById(boxId);
+            if (!box) return;
+            box.style.opacity = lezarva ? '0.45' : '1';
+            box.style.pointerEvents = lezarva ? 'none' : 'auto';
+            box.querySelectorAll('input, select, button').forEach(el => {
+                el.disabled = lezarva;
+            });
         });
+        const benevBox = document.getElementById('coachBenevezettekBox');
+        if (benevBox) {
+            benevBox.style.opacity = '1';
+            benevBox.style.pointerEvents = 'auto';
+            benevBox.querySelectorAll('button').forEach(btn => {
+                btn.disabled = lezarva;
+            });
+        }
     }
 }
 
@@ -255,6 +269,7 @@ async function audienceAdatokBetoltese() {
         audienceAgrajzFrissites();
         rajzolAudienceVersenyzokTabla();
         renderCoachCsapatSablon();
+        renderCoachBenevezettek();
     } catch (e) {
         console.error("Hiba az élő adatok lekérésekor:", e);
     }
@@ -395,7 +410,7 @@ function szinkronizalCoachSzulDatum() {
             const kor = TatamiMaster.szamolVersenyzoKor(nyers);
             const ref = TatamiMaster.lekerAktivVersenyDatumEsKorSzabaly();
             const szabNev = ref.ageRule === 'EUROPEAN' ? 'Európai szabály' : 'Japán szabály';
-            korInfo.innerText = (kor !== null) ? `Versenynapon: ${kor} éves (${szabNev})` : '';
+            korInfo.innerText = (kor !== null) ? `Versenynapon (${ref.tournamentDateIso}): ${kor} éves (${szabNev})` : '';
         } else {
             korInfo.innerText = '';
         }
@@ -1260,7 +1275,8 @@ function audienceAgrajzFrissites() {
     let fordulok = [];
     let osszes = katMeccsek.length;
     let isAgrajz = TatamiMaster.isKumiteAgrajz(katMeccsek);
-    let isHatFosHibrid = !isAgrajz && TatamiMaster.isKumiteHatFosHibrid(katMeccsek);
+    let brazilInfo = !isAgrajz ? TatamiMaster.elemziBrazilKumiteStruktura(katMeccsek) : null;
+    let isHatFosHibrid = !isAgrajz && !brazilInfo && TatamiMaster.isKumiteHatFosHibrid(katMeccsek);
 
     if (isAgrajz) {
         let korMeret = (osszes + 1) / 2;
@@ -1270,6 +1286,10 @@ function audienceAgrajzFrissites() {
             idx += korMeret;
             korMeret /= 2;
         }
+    } else if (brazilInfo) {
+        fordulok.push([...brazilInfo.csoportA, ...brazilInfo.csoportB]);
+        fordulok.push([brazilInfo.rajatszas]);
+        fordulok.push(brazilInfo.donto);
     } else if (isHatFosHibrid) {
         fordulok.push(katMeccsek.slice(0, 3));
         fordulok.push(katMeccsek.slice(3, 6));
@@ -1283,13 +1303,28 @@ function audienceAgrajzFrissites() {
         return oldal === 1 ? '2. selejtező győztese' : '3. selejtező győztese';
     };
 
-    let html = jelmagyarazatHtml + '<div class="bracket-wrapper ' + ((isAgrajz || isHatFosHibrid) ? 'is-elimination' : '') + '">';
+    const brazilDontoPlaceholder = (dontoIdx, oldal) => {
+        if (dontoIdx === 0) return oldal === 1 ? 'A1 (A csoport 1.)' : 'B1 (B csoport 1.)';
+        if (dontoIdx === 1) return oldal === 1 ? 'A1 (A csoport 1.)' : 'A2–B2 győztese';
+        return oldal === 1 ? 'B1 (B csoport 1.)' : 'A2–B2 győztese';
+    };
+
+    let brazilFejlecHtml = brazilInfo
+        ? `<div style="margin-top:10px;padding:10px 14px;background:#FAF5F5;border:1.5px solid #990000;border-radius:8px;font-size:0.86rem;color:#18181B;display:flex;align-items:center;gap:8px;">
+            ${TatamiMaster.icon('git-branch', 15)}
+            <span><strong>Lebonyolítási forma: ${brazilInfo.cimke}</strong> &rarr; A1 és B1 egyből a 3 fős döntő körmérkőzésbe jut, <strong>A2 vs B2</strong> megküzd a 3. döntős helyért!</span>
+           </div>`
+        : '';
+
+    let html = jelmagyarazatHtml + brazilFejlecHtml + '<div class="bracket-wrapper ' + ((isAgrajz || isHatFosHibrid || brazilInfo) ? 'is-elimination' : '') + '">';
     for (let r = 0; r < fordulok.length; r++) {
         let korCim = isAgrajz
             ? (r === fordulok.length - 1 ? `${TatamiMaster.icon('trophy', 15)} Döntő` : (r === fordulok.length - 2 ? "Elődöntők" : (r + 1) + ". Forduló"))
-            : (isHatFosHibrid
-                ? (r === 0 ? "1. Forduló: 3 Páros Kieséses Selejtező (Győztesek továbbjutnak)" : `${TatamiMaster.icon('trophy', 15)} Döntő Körmérkőzés (A 3 győztes között az 1–3. helyért)`)
-                : "Körmérkőzések");
+            : (brazilInfo
+                ? (r === 0 ? `1. Csoportkör (A csoport: 3 fő, B csoport: ${brazilInfo.tipus === 'BRAZIL_5' ? '2 fő' : '3 fő'})` : (r === 1 ? '2. Rájátszás (A2 vs B2)' : `${TatamiMaster.icon('trophy', 15)} 3. Döntő Körmérkőzés (1–3. helyért)`))
+                : (isHatFosHibrid
+                    ? (r === 0 ? "1. Forduló: 3 Páros Kieséses Selejtező (Győztesek továbbjutnak)" : `${TatamiMaster.icon('trophy', 15)} Döntő Körmérkőzés (A 3 győztes között az 1–3. helyért)`)
+                    : "Körmérkőzések"));
 
         html += '<div class="bracket-round"><h4>' + korCim + '</h4><div class="bracket-round-matches">';
         for (let mIdx = 0; mIdx < fordulok[r].length; mIdx++) {
@@ -1299,12 +1334,16 @@ function audienceAgrajzFrissites() {
             let shiroWinner = (m.isFinished && m.winnerId === m.competitor2Id) ? "winner" : "";
             let akaSzoveg = m.competitor1Id
                 ? nevKereso(m.competitor1Id)
-                : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdx, 1)}</em>` : nevKereso(null));
+                : (brazilInfo
+                    ? `<em style="color:#52525B;">${r === 1 ? 'A2 (A csoport 2.)' : brazilDontoPlaceholder(mIdx, 1)}</em>`
+                    : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdx, 1)}</em>` : nevKereso(null)));
             let shiroSzoveg = isBye
                 ? ""
                 : (m.competitor2Id
                     ? nevKereso(m.competitor2Id)
-                    : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdx, 2)}</em>` : nevKereso(null)));
+                    : (brazilInfo
+                        ? `<em style="color:#52525B;">${r === 1 ? 'B2 (B csoport 2.)' : brazilDontoPlaceholder(mIdx, 2)}</em>`
+                        : (isHatFosHibrid && r === 1 ? `<em style="color:#52525B;">${hibridDontoPlaceholder(mIdx, 2)}</em>` : nevKereso(null))));
 
             let reszlet = kumiteAdatok[m.id];
             let modKod = isBye ? '' : (reszlet && reszlet.winType ? reszlet.winType : 'HANTEI');
@@ -1314,8 +1353,15 @@ function audienceAgrajzFrissites() {
             let akaJelzes = akaWinner ? (modRovid ? `<strong>[${modRovid}]</strong> ${TatamiMaster.icon('trophy', 14)}` : TatamiMaster.icon('trophy', 14)) : '';
             let shiroJelzes = shiroWinner ? (modRovid ? `<strong>[${modRovid}]</strong> ${TatamiMaster.icon('trophy', 14)}` : TatamiMaster.icon('trophy', 14)) : '';
 
+            let extraCimke = '';
+            if (brazilInfo) {
+                if (r === 0) extraCimke = mIdx < 3 ? ' (A csop.)' : ' (B csop.)';
+                else if (r === 1) extraCimke = ' (A2–B2 rájátszás)';
+                else extraCimke = ` (${mIdx + 1}. döntő meccs)`;
+            }
+
             html += '<div class="bracket-slot"><div class="bracket-match ' + (m.isFinished ? 'finished' : '') + '" title="' + (m.isFinished ? modCimke : '') + '">';
-            html += '<div style="background:#F3F0EA; border-bottom:1px solid #E4E0D7; padding: 5px 12px; font-size:0.78rem; font-weight:700; color:#3F3F46; display:flex; justify-content:space-between;"><span>Mérkőzés #' + m.matchOrder + '</span><span>' + (m.isFinished ? modCimke : '') + '</span></div>';
+            html += '<div style="background:#F3F0EA; border-bottom:1px solid #E4E0D7; padding: 5px 12px; font-size:0.78rem; font-weight:700; color:#3F3F46; display:flex; justify-content:space-between;"><span>Mérkőzés #' + m.matchOrder + extraCimke + '</span><span>' + (m.isFinished ? modCimke : '') + '</span></div>';
             html += '<div class="bracket-fighter aka ' + akaWinner + '"><span><span class="fighter-tag aka-tag">AKA</span>' + akaSzoveg + '</span><span>' + akaJelzes + '</span></div>';
             html += '<div class="bracket-fighter shiro ' + shiroWinner + '"><span>' + (shiroSzoveg ? '<span class="fighter-tag shiro-tag">SHIRO</span>' + shiroSzoveg : '<em style="color:#71717A;">Erőnyerő</em>') + '</span><span>' + shiroJelzes + '</span></div>';
             html += '</div></div>';
@@ -1324,7 +1370,26 @@ function audienceAgrajzFrissites() {
     }
     html += '</div>';
 
-    if (!isAgrajz) {
+    if (brazilInfo) {
+        const renderKisTab = (cim, meccsekLista) => {
+            const tab = TatamiMaster.szamolCsoportTabella(meccsekLista, kumiteAdatok);
+            return `<div style="flex:1;min-width:260px;background:#FAF8F5;border:1px solid #CFC9BC;border-radius:10px;padding:12px 14px;">
+                <h4 style="margin:0 0 8px 0;font-size:0.94rem;color:#18181B;">${cim}</h4>
+                <table class="data-table" style="margin-bottom:0;font-size:0.84rem;">
+                    <tr><th>Hely</th><th>Versenyző</th><th>Gy</th><th>Pont</th></tr>
+                    ${tab.map((t, i) => {
+                        const v = audVersenyzok.find(x => x.id === t.id);
+                        return `<tr><td><strong>${i + 1}.</strong></td><td>${v ? TatamiMaster.escapeHtml(v.name + ' (' + v.club + ')') : '#' + t.id}</td><td><strong>${t.gy}</strong></td><td><strong>${t.sulyPont} p</strong></td></tr>`;
+                    }).join('')}
+                </table>
+            </div>`;
+        };
+        html += `<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:20px;">
+            ${renderKisTab('A csoport tabella (A1 → Döntő, A2 → Rájátszás)', brazilInfo.csoportA)}
+            ${renderKisTab('B csoport tabella (B1 → Döntő, B2 → Rájátszás)', brazilInfo.csoportB)}
+            ${renderKisTab('3 fős Döntő Körmérkőzés (1–3. helyért)', brazilInfo.donto)}
+        </div>`;
+    } else if (!isAgrajz) {
         let stat = {};
         const tabellaMeccsek = isHatFosHibrid ? katMeccsek.slice(3, 6) : katMeccsek;
         for (let m of tabellaMeccsek) {
@@ -1381,6 +1446,11 @@ function rajzolAudienceVersenyzokTabla() {
         return;
     }
 
+    const user = TatamiMaster.lekerBejelentkezes();
+    const userRole = (user && user.role) ? String(user.role).toUpperCase() : '';
+    const userClub = (user && user.club) ? String(user.club).trim().toLowerCase() : '';
+    const lezarva = TatamiMaster.isNevezesLezarva();
+
     let html = `<div style="overflow-x:auto;"><table class="data-table">
         <thead>
             <tr>
@@ -1391,21 +1461,28 @@ function rajzolAudienceVersenyzokTabla() {
                 <th>Súly</th>
                 <th>Szül. dátum (Kor)</th>
                 <th>Benevezett Kategóriák</th>
-                <th>Mikor küzd?</th>
+                <th>Művelet</th>
             </tr>
         </thead>
         <tbody>`;
 
     for (let v of szurt) {
         const kovetve = kovetettIdk.includes(v.id);
+        const isOwnOrAdmin = userRole === 'ADMIN' || ((userRole === 'COACH' || userRole === 'EDZO') && userClub && String(v.club || '').trim().toLowerCase() === userClub && !lezarva);
         const katPills = audNevezesek
             .filter(n => n.competitorId === v.id)
             .map(n => {
                 const kat = audKategoriak.find(k => k.id === n.categoryId);
-                return kat
-                    ? `<span style="background:#F3F0EA;border:1px solid #CFC9BC;color:#18181B;padding:2px 8px;border-radius:10px;font-size:0.78rem;font-weight:700;display:inline-block;margin:2px;">${TatamiMaster.escapeHtml(kat.name)}</span>`
+                if (!kat) return '';
+                const torolRegGomb = isOwnOrAdmin
+                    ? ` <button type="button" title="Nevezés törlése ebből a kategóriából" style="border:none;background:transparent;color:#990000;font-weight:900;cursor:pointer;padding:0 2px;margin-left:2px;" onclick="torolNevezesEdzo(${n.id}, '${TatamiMaster.escapeHtml(v.name || '').replace(/'/g, '&#39;')}', '${TatamiMaster.escapeHtml(kat.name || '').replace(/'/g, '&#39;')}')">&times;</button>`
                     : '';
+                return `<span style="background:#F3F0EA;border:1px solid #CFC9BC;color:#18181B;padding:2px 8px;border-radius:10px;font-size:0.78rem;font-weight:700;display:inline-flex;align-items:center;margin:2px;">${TatamiMaster.escapeHtml(kat.name)}${torolRegGomb}</span>`;
             }).join(' ') || '<em style="color:#71717A;">Még nincs kategóriába sorolva</em>';
+
+        const torolVersGomb = isOwnOrAdmin
+            ? ` <button type="button" class="btn btn-danger" style="padding:4px 8px;font-size:0.76rem;" title="Versenyző és nevezései törlése" onclick="torolVersenyzoEdzo(${v.id}, '${TatamiMaster.escapeHtml(v.name || '').replace(/'/g, '&#39;')}')">${TatamiMaster.icon('trash', 13)}</button>`
+            : '';
 
         html += `<tr>
             <td><strong>#${v.id}</strong></td>
@@ -1418,7 +1495,7 @@ function rajzolAudienceVersenyzokTabla() {
             <td style="white-space:nowrap;">
                 <button type="button" class="${kovetve ? 'btn btn-outline-green' : 'btn btn-outline-blue'}" style="padding:4px 9px;font-size:0.78rem;" onclick="ugorjVersenyzoIdobecslore(${v.id})">
                     ${TatamiMaster.icon('clock', 13)} ${kovetve ? 'Követve (Megnéz)' : 'Mikor küzd?'}
-                </button>
+                </button>${torolVersGomb}
             </td>
         </tr>`;
     }
@@ -1443,19 +1520,136 @@ function valtsCoachNevezesFul(ful) {
     const egyeniBox = document.getElementById('coachEgyeniNevezesBox');
     const teamBox = document.getElementById('coachTeamKataBox');
     const utolagosBox = document.getElementById('coachUtolagosNevezesBox');
+    const benevBox = document.getElementById('coachBenevezettekBox');
 
     if (sablonBox) sablonBox.style.display = (ful === 'sablon' || ful === 'all') ? 'block' : 'none';
     if (egyeniBox) egyeniBox.style.display = (ful === 'egyeni' || ful === 'all') ? 'block' : 'none';
     if (teamBox) teamBox.style.display = (ful === 'csapat' || ful === 'all') ? 'block' : 'none';
     if (utolagosBox) utolagosBox.style.display = (ful === 'csapat' || ful === 'all') ? 'flex' : 'none';
+    if (benevBox) benevBox.style.display = (ful === 'benevezettek' || ful === 'all') ? 'block' : 'none';
 
-    ['sablon', 'egyeni', 'csapat', 'all'].forEach(k => {
+    ['sablon', 'egyeni', 'csapat', 'benevezettek', 'all'].forEach(k => {
         const btn = document.getElementById('coachFulBtn_' + k);
         if (!btn) return;
         const aktiv = (k === ful);
         btn.className = aktiv ? 'btn btn-outline-green' : 'btn btn-outline';
         btn.style.fontWeight = aktiv ? '800' : '700';
     });
+
+    if (ful === 'benevezettek' || ful === 'all') {
+        renderCoachBenevezettek();
+    }
+}
+
+function renderCoachBenevezettek() {
+    const cont = document.getElementById('coachBenevezettekContainer');
+    const cntEl = document.getElementById('coachBenevezettekCount');
+    const user = TatamiMaster.lekerBejelentkezes();
+    const role = (user && user.role) ? String(user.role).toUpperCase() : '';
+    const ownClub = (user && user.club) ? String(user.club).trim().toLowerCase() : '';
+    const isAdmin = role === 'ADMIN';
+    const lezarva = TatamiMaster.isNevezesLezarva();
+
+    const sajatVersenyzok = (audVersenyzok || []).filter(v => {
+        if (isAdmin) return true;
+        if (!ownClub) return false;
+        return String(v.club || '').trim().toLowerCase() === ownClub;
+    });
+
+    if (cntEl) cntEl.innerText = String(sajatVersenyzok.length);
+    if (!cont) return;
+
+    const kereso = (document.getElementById('coachBenevezettekKereso')?.value || '').trim().toLowerCase();
+    const szurt = sajatVersenyzok.filter(v => {
+        if (!kereso) return true;
+        const nevezettKatNevek = (audNevezesek || [])
+            .filter(n => n.competitorId === v.id)
+            .map(n => (audKategoriak.find(k => k.id === n.categoryId)?.name || '').toLowerCase())
+            .join(' ');
+        return String(v.name || '').toLowerCase().includes(kereso) ||
+            String(v.club || '').toLowerCase().includes(kereso) ||
+            nevezettKatNevek.includes(kereso);
+    });
+
+    if (szurt.length === 0) {
+        cont.innerHTML = `<p style="color:#71717A;margin:6px 0;">${sajatVersenyzok.length === 0 ? 'Ezen a versenyen még nincs benevezett versenyződ.' : 'Nincs a keresésnek megfelelő benevezett versenyző.'}</p>`;
+        return;
+    }
+
+    const esc = (s) => TatamiMaster.escapeHtml(s || '');
+    const torlesEngedelyezett = isAdmin || !lezarva;
+
+    let html = `<div style="overflow-x:auto;"><table class="data-table" style="margin-bottom:0;">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Versenyző</th>
+                ${isAdmin ? '<th>Klub</th>' : ''}
+                <th>Öv</th>
+                <th>Súly</th>
+                <th>Szül. dátum (Kor)</th>
+                <th>Benevezett kategóriák</th>
+                <th>Műveletek</th>
+            </tr>
+        </thead>
+        <tbody>`;
+
+    for (const v of szurt) {
+        const regList = (audNevezesek || []).filter(n => n.competitorId === v.id);
+        const hasMatch = (audMeccsek || []).some(m => m.competitor1Id === v.id || m.competitor2Id === v.id);
+        const canDeleteThis = isAdmin || (torlesEngedelyezett && !hasMatch);
+
+        const katHtml = regList.length === 0
+            ? '<em style="color:#71717A;">Nincs kategóriába sorolva</em>'
+            : regList.map(n => {
+                const kat = audKategoriak.find(k => k.id === n.categoryId);
+                if (!kat) return '';
+                const xBtn = canDeleteThis
+                    ? `<button type="button" title="Eltávolítás ebből a kategóriából" style="border:none;background:transparent;color:#990000;font-weight:900;cursor:pointer;padding:0 2px;margin-left:4px;" onclick="torolNevezesEdzo(${n.id}, '${esc(v.name).replace(/'/g, '&#39;')}', '${esc(kat.name).replace(/'/g, '&#39;')}')">&times;</button>`
+                    : '';
+                return `<span style="background:#F3F0EA;border:1px solid #CFC9BC;color:#18181B;padding:3px 8px;border-radius:10px;font-size:0.78rem;font-weight:700;display:inline-flex;align-items:center;margin:2px;">${esc(kat.name)}${xBtn}</span>`;
+            }).join(' ');
+
+        const actionHtml = canDeleteThis
+            ? `<button type="button" class="btn btn-danger" style="padding:5px 10px;font-size:0.78rem;" onclick="torolVersenyzoEdzo(${v.id}, '${esc(v.name).replace(/'/g, '&#39;')}')">${TatamiMaster.icon('trash', 13)} Törlés</button>`
+            : `<span style="font-size:0.75rem;color:#71717A;font-weight:700;">${hasMatch ? 'Kisorsolva' : 'Lezárva'}</span>`;
+
+        html += `<tr>
+            <td><strong>#${v.id}</strong></td>
+            <td><strong>${esc(v.name)}</strong></td>
+            ${isAdmin ? `<td>${esc(v.club)}</td>` : ''}
+            <td>${esc(v.belt || '-')}</td>
+            <td>${v.weight ? v.weight + ' kg' : '-'}</td>
+            <td>${esc(TatamiMaster.formazSzulDatumEsKor(v))}</td>
+            <td>${katHtml}</td>
+            <td style="white-space:nowrap;">${actionHtml}</td>
+        </tr>`;
+    }
+    html += `</tbody></table></div>`;
+    cont.innerHTML = html;
+}
+
+async function torolNevezesEdzo(regId, versNev, katNev) {
+    if (!confirm(`Biztosan törlöd ${versNev} nevezését a(z) "${katNev}" kategóriából?`)) return;
+    const res = await TatamiMaster.apiSend('Registrations/' + regId, 'DELETE');
+    if (res && res.ok) {
+        TatamiMaster.toast(`${versNev} nevezése törölve (${katNev}).`);
+        await audienceAdatokBetoltese();
+    }
+}
+
+async function torolVersenyzoEdzo(compId, versNev) {
+    if (!confirm(`Biztosan véglegesen törlöd "${versNev}" versenyzőt és az összes kategória-nevezését erről a versenyről?`)) return;
+    const res = await TatamiMaster.apiSend('Competitors/' + compId, 'DELETE');
+    if (res && res.ok) {
+        TatamiMaster.toast(`${versNev} és nevezései törölve.`);
+        await audienceAdatokBetoltese();
+    } else if (res && res.json) {
+        try {
+            const err = await res.json();
+            if (err && err.error) TatamiMaster.toast(err.error, 'hiba');
+        } catch (e) {}
+    }
 }
 
 function lekerCoachSablonKlub() {

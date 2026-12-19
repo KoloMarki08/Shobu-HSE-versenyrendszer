@@ -335,11 +335,7 @@ namespace Versenyrendszer.Services
                 // Meglévő edzői fiókoknál biztosítjuk, hogy legyen egyértelmű egyesület (Club) a klubszintű elszigeteléshez
                 if (NormalizeRole(u.Role) == "COACH" && string.IsNullOrWhiteSpace(u.Club))
                 {
-                    if (string.Equals(u.Username?.Trim(), "Balint.Tornai", StringComparison.OrdinalIgnoreCase))
-                    {
-                        u.Club = "Vácrátóti HSE";
-                    }
-                    else if (string.Equals(u.Username?.Trim(), "Edzo", StringComparison.OrdinalIgnoreCase))
+                    if (string.Equals(u.Username?.Trim(), "Edzo", StringComparison.OrdinalIgnoreCase))
                     {
                         u.Club = "Shobu HSE";
                     }

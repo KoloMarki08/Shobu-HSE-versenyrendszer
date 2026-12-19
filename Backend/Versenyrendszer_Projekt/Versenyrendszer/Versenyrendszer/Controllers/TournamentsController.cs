@@ -112,9 +112,9 @@ namespace Versenyrendszer.Controllers
                 _context.Tournaments.Add(new Tournament
                 {
                     Name = "Shobu HSE Országos Bajnokság 2026",
-                    Date = new DateTime(2026, 5, 20),
+                    Date = DateTime.UtcNow.Date,
                     Status = "ÉLŐ / NYITVA",
-                    Organizer = "Vácrátóti HSE - Tornai Bálint"
+                    Organizer = "Shobu HSE"
                 });
 
                 // 5. Tatamik (ID = 1..3)
@@ -165,7 +165,7 @@ namespace Versenyrendszer.Controllers
 
                 // 7. Versenyzők ([K1]..[K84])
                 string[] alapNevek = { "Kovács Péter", "Nagy Zsófia", "Szabó Dávid", "Tóth Réka", "Varga Máté", "Kiss Dóra" };
-                string[] alapKlubok = { "Vácrátóti HSE", "Tatami SE", "Budo SE", "Honbu Dojo", "Karate Akadémia", "Sakura SE" };
+                string[] alapKlubok = { "Shobu HSE", "Tatami SE", "Budo SE", "Honbu Dojo", "Karate Akadémia", "Sakura SE" };
                 string[] alapOvek = { "4. kyu", "6. kyu", "2. kyu", "5. kyu", "1. kyu", "3. kyu", "1. dan", "8. kyu" };
                 int[] alapSulyok = { 72, 32, 48, 45, 78, 74, 88, 36, 57, 63, 84, 49, 73, 61, 44, 39, 95, 33, 65, 81 };
 

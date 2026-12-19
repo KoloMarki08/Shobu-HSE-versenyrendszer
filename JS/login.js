@@ -269,7 +269,7 @@ function initSzulDatumMezok() {
 
 // "Change selected Club" gomb: kilistázza az adatbázisban már szereplő klubokat
 async function valasszMeglevoKlubot() {
-    let klubok = ["Shobu HSE", "Vácrátóti HSE", "Castrum SC", "Victory Martfű", "Yakuzák SE", "Kagami SE"];
+    let klubok = ["Shobu HSE", "Castrum SC", "Victory Martfű", "Yakuzák SE", "Kagami SE"];
     try {
         const versenyzok = await TatamiMaster.apiGet('Competitors');
         for (let v of versenyzok) {

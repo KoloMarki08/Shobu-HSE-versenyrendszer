@@ -1205,6 +1205,46 @@ async function ujranyitMeccsBiroiPultbol(celMeccsId = null) {
                     break;
                 }
             }
+        } else if (TatamiMaster.isKumiteBrazilRendszer(katMeccsek)) {
+            const br = TatamiMaster.elemziBrazilKumiteStruktura(katMeccsek);
+            const inA = br.csoportA.some(x => x.id === celMeccs.id);
+            const inB = br.csoportB.some(x => x.id === celMeccs.id);
+            if (inA) {
+                const slotok = [
+                    { m: br.rajatszas, mezo: 'competitor1Id' },
+                    { m: br.donto[0], mezo: 'competitor1Id' },
+                    { m: br.donto[1], mezo: 'competitor1Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] !== null) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaBiroiMeccsPayload(sl.m));
+                    }
+                }
+            } else if (inB) {
+                const slotok = [
+                    { m: br.rajatszas, mezo: 'competitor2Id' },
+                    { m: br.donto[0], mezo: 'competitor2Id' },
+                    { m: br.donto[2], mezo: 'competitor1Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] !== null) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaBiroiMeccsPayload(sl.m));
+                    }
+                }
+            } else if (br.rajatszas && br.rajatszas.id === celMeccs.id) {
+                const slotok = [
+                    { m: br.donto[1], mezo: 'competitor2Id' },
+                    { m: br.donto[2], mezo: 'competitor2Id' }
+                ];
+                for (const sl of slotok) {
+                    if (sl.m && !sl.m.isFinished && sl.m[sl.mezo] === regiGyoztesId) {
+                        sl.m[sl.mezo] = null;
+                        await TatamiMaster.apiSend('Matches/' + sl.m.id, 'PUT', epitsTisztaBiroiMeccsPayload(sl.m));
+                    }
+                }
+            }
         } else if (TatamiMaster.isKumiteHatFosHibrid(katMeccsek)) {
             const selIdx = katMeccsek.slice(0, 3).findIndex(x => x.id === celMeccs.id);
             if (selIdx !== -1) {
@@ -1292,6 +1332,53 @@ async function ellenorizKataSelejtezoEsTop6Donto(categoryId, tatamiId) {
 async function tovabbjuttatasKovetkezoForduloba(lezartMeccs, gyoztesId) {
     let katMeccsek = panelMeccsek.filter(m => m.categoryId === lezartMeccs.categoryId).sort((a, b) => a.id - b.id);
     let n = katMeccsek.length;
+
+    const br = TatamiMaster.elemziBrazilKumiteStruktura(katMeccsek);
+    if (br) {
+        const kumTar = TatamiMaster.lekerKumiteReszletek();
+        const inA = br.csoportA.some(m => m.id === lezartMeccs.id);
+        const inB = br.csoportB.some(m => m.id === lezartMeccs.id);
+        const setSlot = async (meccsObj, mezo, ujId) => {
+            if (!meccsObj || !ujId) return;
+            if (meccsObj[mezo] === ujId) return;
+            const regiId = meccsObj[mezo];
+            meccsObj[mezo] = ujId;
+            if (regiId && regiId !== ujId && meccsObj.isFinished) {
+                meccsObj.isFinished = false;
+                meccsObj.winnerId = null;
+            }
+            await TatamiMaster.apiSend('Matches/' + meccsObj.id, 'PUT', epitsTisztaBiroiMeccsPayload(meccsObj));
+        };
+
+        if (inA && br.csoportA.every(m => m.isFinished && m.winnerId)) {
+            const tabA = TatamiMaster.szamolCsoportTabella(br.csoportA, kumTar);
+            if (tabA.length >= 2) {
+                const a1 = tabA[0].id;
+                const a2 = tabA[1].id;
+                await setSlot(br.donto[0], 'competitor1Id', a1);
+                await setSlot(br.donto[1], 'competitor1Id', a1);
+                await setSlot(br.rajatszas, 'competitor1Id', a2);
+            }
+            return;
+        }
+        if (inB && br.csoportB.every(m => m.isFinished && m.winnerId)) {
+            const tabB = TatamiMaster.szamolCsoportTabella(br.csoportB, kumTar);
+            if (tabB.length >= 2) {
+                const b1 = tabB[0].id;
+                const b2 = tabB[1].id;
+                await setSlot(br.donto[0], 'competitor2Id', b1);
+                await setSlot(br.donto[2], 'competitor1Id', b1);
+                await setSlot(br.rajatszas, 'competitor2Id', b2);
+            }
+            return;
+        }
+        if (br.rajatszas && br.rajatszas.id === lezartMeccs.id) {
+            await setSlot(br.donto[1], 'competitor2Id', gyoztesId);
+            await setSlot(br.donto[2], 'competitor2Id', gyoztesId);
+            return;
+        }
+        return;
+    }
 
     if (TatamiMaster.isKumiteHatFosHibrid(katMeccsek)) {
         const selIdx = katMeccsek.slice(0, 3).findIndex(m => m.id === lezartMeccs.id);
