@@ -3071,8 +3071,21 @@ const TatamiMaster = {
     // Közös 5 bírás Kata ranglista és döntős táblázat HTML (Admin 6. menü és Nézői nézet számára)
     epitsKataRanglistaHtml: function(katMeccsek, versenyzok, kataTarolo = null) {
         const tarolo = kataTarolo || this.lekerKataEredmenyek();
-        const selejtezo = katMeccsek.filter(m => !this.isKataDontoMeccs(m.id));
-        const donto = katMeccsek.filter(m => this.isKataDontoMeccs(m.id));
+        const selejtezo = katMeccsek
+            .filter(m => !this.isKataDontoMeccs(m.id))
+            .sort((a, b) => (a.matchOrder - b.matchOrder) || (a.id - b.id));
+        const donto = katMeccsek
+            .filter(m => this.isKataDontoMeccs(m.id))
+            .sort((a, b) => (a.matchOrder - b.matchOrder) || (a.id - b.id));
+
+        const selejtezoHelyMap = {};
+        selejtezo
+            .map(m => ({ competitorId: m.competitor1Id, ...(tarolo[m.id] || { kesz: false, osszeg: 0, minErtek: 0, maxErtek: 0, vezetoBiro: 0 }) }))
+            .filter(x => x.kesz)
+            .sort(this.kataSorrendHasonlito)
+            .forEach((x, idx) => {
+                if (x.competitorId) selejtezoHelyMap[x.competitorId] = idx + 1;
+            });
 
         const epitsTabla = (meccsTomb, cim, ikonNev, isSelejtezoTabla) => {
             const lista = meccsTomb.map(m => {
@@ -3112,7 +3125,10 @@ const TatamiMaster = {
 
                 tHtml += `<tr style="${sorStilus}">`;
                 tHtml += `<td><strong>${eremJel}</strong></td>`;
-                tHtml += `<td>${vNev}${top6Jeloles ? ' <span style="background:#18181B;color:#FAF8F5;padding:2px 7px;border-radius:4px;font-size:0.72rem;font-weight:700;">TOP 6 DÖNTŐS</span>' : ''}</td>`;
+                const selHely = (!isSelejtezoTabla && item.versenyzo && selejtezoHelyMap[item.versenyzo.id])
+                    ? ` <small style="color:#52525B;font-weight:700;">(Selejtező: ${selejtezoHelyMap[item.versenyzo.id]}. hely)</small>`
+                    : '';
+                tHtml += `<td>${vNev}${selHely}${top6Jeloles ? ' <span style="background:#18181B;color:#FAF8F5;padding:2px 7px;border-radius:4px;font-size:0.72rem;font-weight:700;">TOP 6 DÖNTŐS</span>' : ''}</td>`;
 
                 for (let b = 0; b < 5; b++) {
                     const p = (item.pontok && item.pontok[b] !== undefined && item.pontok[b] !== null) ? item.pontok[b] : '-';
@@ -3134,7 +3150,7 @@ const TatamiMaster = {
             return tHtml;
         };
 
-        let html = `<p style="font-size: 0.86rem; color: #52525B; margin-top: 12px; display:flex; align-items:center; gap:6px;">${this.icon('info', 15)} <em>Kata szabály: Az 5 bírói pontszámból a legmagasabb és a legalacsonyabb kiesik, a középső 3 összege adja a pontszámot. A selejtező legjobb 6 versenyzője (Top 6) a döntőben 0 pontról indulva újra katázik!</em></p>`;
+        let html = `<p style="font-size: 0.84rem; color: #52525B; margin-top: 10px; display:flex; align-items:center; gap:6px;">${this.icon('info', 14)} <em>5 bíró (min &amp; max kiesik, középső 3 összege). Top 6 döntő: 0 pontról, <strong>fordított rajtsorrendben (6. &rarr; 1.)</strong>!</em></p>`;
         if (donto.length > 0) {
             html += epitsTabla(donto, '2. Kör: TOP 6 DÖNTŐ (Éremcsata - 0 pontról)', 'trophy', false);
         }

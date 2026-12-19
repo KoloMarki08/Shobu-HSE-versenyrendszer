@@ -518,8 +518,8 @@ function frissitBuntetesGombokEsKijelzo() {
             chuiBtn.style.opacity = chuiTiltva ? '0.35' : '1';
             chuiBtn.style.cursor = chuiTiltva ? 'not-allowed' : 'pointer';
             chuiBtn.innerHTML = (bunt >= 3)
-                ? `${TatamiMaster.icon('lock', 14)} Chui lezárva (1G után)`
-                : `${TatamiMaster.icon('alert', 14)} +1 Chui (Figyelmeztetés)`;
+                ? `${TatamiMaster.icon('lock', 14)} Chui lezárva (1G)`
+                : `${TatamiMaster.icon('alert', 14)} +1 Chui`;
         }
         if (gentenBtn) {
             gentenBtn.disabled = befejezett;
@@ -588,6 +588,13 @@ function kumiteUndo(kuzdo) {
     adatokMentese();
 }
 
+function szamolKumiteNettoMerleg(pont, buntetes) {
+    const p = Number(pont) || 0;
+    const b = Number(buntetes) || 0;
+    const gentenLevonas = (b >= 3) ? 1 : 0;
+    return p - gentenLevonas;
+}
+
 function validalKumiteLezaras(allapot) {
     const aP = Number(allapot?.akaPont) || 0;
     const sP = Number(allapot?.shiroPont) || 0;
@@ -629,29 +636,34 @@ function validalKumiteLezaras(allapot) {
         return { ok: true };
     }
 
-    if (aP > sP) {
-        if (gyoztesOldal !== 'aka') return { ok: false, hiba: `AKA vezet pontszámmal (${aP}–${sP}) — ilyen pontállásnál nem nyerhet SHIRO!` };
-        if (gyozelemMod !== 'WAZAARI') return { ok: false, hiba: '1x Waza-ari előnynél az „1x Waza-ari előny” jogcímet kell választani!' };
+    const aNetto = szamolKumiteNettoMerleg(aP, aB);
+    const sNetto = szamolKumiteNettoMerleg(sP, sB);
+
+    if (aNetto > sNetto) {
+        if (gyoztesOldal !== 'aka') return { ok: false, hiba: 'AKA vezet nettó mérleggel — ilyen állásnál nem nyerhet SHIRO!' };
+        if (aNetto >= 1) {
+            if (gyozelemMod !== 'WAZAARI') return { ok: false, hiba: '1x Waza-ari előnynél az „1x Waza-ari előny” jogcímet kell választani!' };
+        } else if (gyozelemMod !== 'HANTEI') {
+            return { ok: false, hiba: 'SHIRO 1 Genten hátrányánál (Waza-ari előny nélkül) a jogcím HANTEI lehet!' };
+        }
         return { ok: true };
     }
-    if (sP > aP) {
-        if (gyoztesOldal !== 'shiro') return { ok: false, hiba: `SHIRO vezet pontszámmal (${aP}–${sP}) — ilyen pontállásnál nem nyerhet AKA!` };
-        if (gyozelemMod !== 'WAZAARI') return { ok: false, hiba: '1x Waza-ari előnynél az „1x Waza-ari előny” jogcímet kell választani!' };
+    if (sNetto > aNetto) {
+        if (gyoztesOldal !== 'shiro') return { ok: false, hiba: 'SHIRO vezet nettó mérleggel — ilyen állásnál nem nyerhet AKA!' };
+        if (sNetto >= 1) {
+            if (gyozelemMod !== 'WAZAARI') return { ok: false, hiba: '1x Waza-ari előnynél az „1x Waza-ari előny” jogcímet kell választani!' };
+        } else if (gyozelemMod !== 'HANTEI') {
+            return { ok: false, hiba: 'AKA 1 Genten hátrányánál (Waza-ari előny nélkül) a jogcím HANTEI lehet!' };
+        }
         return { ok: true };
     }
 
-    // Egyenlő pontállás (0–0 vagy 1–1)
+    // Kiegyenlített nettó mérleg (pl. 0–0, 1–1, vagy 1 Waza-ari + 1 Genten = 0 vs 0)
     if (gyozelemMod === 'IPPON' || gyozelemMod === 'AWASETE') {
         return { ok: false, hiba: 'Ippon / Awasete Ippon lezáráshoz használd előbb a győztes +2 Ippon vagy 2x Waza-ari gombját!' };
     }
     if (gyozelemMod === 'WAZAARI') {
-        return { ok: false, hiba: `Egyenlő pontállásnál (${aP}–${sP}) nem választható az 1x Waza-ari előny!` };
-    }
-
-    const gyoztesBunt = (gyoztesOldal === 'aka') ? aB : sB;
-    const vesztesBunt = (gyoztesOldal === 'aka') ? sB : aB;
-    if (gyozelemMod === 'HANTEI' && gyoztesBunt >= 3 && vesztesBunt < 3) {
-        return { ok: false, hiba: '1 Genten (levonás) büntetéssel sújtott küzdő egyenlő pontállásnál nem nyerhet Hantei-jel Genten nélküli ellenféllel szemben!' };
+        return { ok: false, hiba: 'Kiegyenlített mérlegnél (pl. 1 Waza-ari + 1 Genten = 0) nincs Waza-ari előny — hosszabbítás vagy HANTEI bírói döntés következik!' };
     }
 
     return { ok: true };
@@ -692,28 +704,39 @@ function ellenorizAutomatikusGyozelem() {
         modSel.value = utolsoIppon.shiro ? 'IPPON' : 'AWASETE';
         statuszSzoveg = utolsoIppon.shiro ? 'IPPON: SHIRO győzött (mérkőzés lezárva).' : 'AWASETE IPPON (2 Waza-ari): SHIRO győzött.';
         statuszSzin = '#18181B';
-    } else if (akaPont > shiroPont) {
-        gyoztesSel.value = 'aka';
-        modSel.value = 'WAZAARI';
-        statuszSzoveg = 'Pontelőny: AKA (+1 Waza-ari).';
-        statuszSzin = '#18181B';
-    } else if (shiroPont > akaPont) {
-        gyoztesSel.value = 'shiro';
-        modSel.value = 'WAZAARI';
-        statuszSzoveg = 'Pontelőny: SHIRO (+1 Waza-ari).';
-        statuszSzin = '#18181B';
     } else {
-        modSel.value = 'HANTEI';
-        if (akaBuntetes >= 3 && shiroBuntetes < 3) {
-            gyoztesSel.value = 'shiro';
-            statuszSzoveg = 'Figyelem: AKA-nak 1 Genten levonása van — egyenlő állásnál SHIRO az előnyben!';
-            statuszSzin = '#990000';
-        } else if (shiroBuntetes >= 3 && akaBuntetes < 3) {
+        const akaNetto = szamolKumiteNettoMerleg(akaPont, akaBuntetes);
+        const shiroNetto = szamolKumiteNettoMerleg(shiroPont, shiroBuntetes);
+
+        if (akaNetto > shiroNetto) {
             gyoztesSel.value = 'aka';
-            statuszSzoveg = 'Figyelem: SHIRO-nak 1 Genten levonása van — egyenlő állásnál AKA az előnyben!';
-            statuszSzin = '#990000';
+            if (akaNetto >= 1) {
+                modSel.value = 'WAZAARI';
+                statuszSzoveg = 'Pontelőny: AKA (+1 Waza-ari).';
+                statuszSzin = '#18181B';
+            } else {
+                modSel.value = 'HANTEI';
+                statuszSzoveg = 'SHIRO 1 Genten hátrányban (nettó 0 : -1) — AKA az előnyben (HANTEI)!';
+                statuszSzin = '#990000';
+            }
+        } else if (shiroNetto > akaNetto) {
+            gyoztesSel.value = 'shiro';
+            if (shiroNetto >= 1) {
+                modSel.value = 'WAZAARI';
+                statuszSzoveg = 'Pontelőny: SHIRO (+1 Waza-ari).';
+                statuszSzin = '#18181B';
+            } else {
+                modSel.value = 'HANTEI';
+                statuszSzoveg = 'AKA 1 Genten hátrányban (nettó -1 : 0) — SHIRO az előnyben (HANTEI)!';
+                statuszSzin = '#990000';
+            }
         } else {
-            statuszSzoveg = `Döntetlen (${akaPont}–${shiroPont}): idő lejárta után hosszabbítás vagy HANTEI dönt.`;
+            modSel.value = 'HANTEI';
+            if ((akaPont === 1 && akaBuntetes >= 3) || (shiroPont === 1 && shiroBuntetes >= 3)) {
+                statuszSzoveg = 'Döntetlen (1 Waza-ari és 1 Genten kiegyenlítve = 0–0): hosszabbítás vagy HANTEI dönt!';
+            } else {
+                statuszSzoveg = `Döntetlen (${akaPont}–${shiroPont}): idő lejárta után hosszabbítás vagy HANTEI dönt.`;
+            }
         }
     }
 
@@ -796,15 +819,19 @@ function idoInditas() {
 
             if (idoMasodpercben === 0) {
                 idoMegallitas();
-                if (akaPont === shiroPont) {
+                const akaNetto = szamolKumiteNettoMerleg(akaPont, akaBuntetes);
+                const shiroNetto = szamolKumiteNettoMerleg(shiroPont, shiroBuntetes);
+                if (akaNetto === shiroNetto) {
                     if (aktivIdoSzabaly && aktivFazisIndex + 1 < aktivIdoSzabaly.fazisok.length) {
                         const kov = aktivIdoSzabaly.fazisok[aktivFazisIndex + 1];
                         TatamiMaster.toast(`Lejárt a küzdőidő (00:00)! Döntetlen esetén kattints a „${kov.nev}” gombra!`, "figyelem");
                     } else {
                         TatamiMaster.toast("Lejárt az utolsó hosszabbítás is (00:00)! Kötelező Bírói Döntés (HANTEI)!", "figyelem");
                     }
+                } else if (Math.max(akaNetto, shiroNetto) >= 1) {
+                    TatamiMaster.toast(`Lejárt a küzdőidő (00:00)! Pontelőnnyel győzött: ${akaNetto > shiroNetto ? 'AKA' : 'SHIRO'}.`);
                 } else {
-                    TatamiMaster.toast(`Lejárt a küzdőidő (00:00)! Pontelőnnyel győzött: ${akaPont > shiroPont ? 'AKA' : 'SHIRO'}.`);
+                    TatamiMaster.toast(`Lejárt a küzdőidő (00:00)! Genten-hátrány miatt előnyben: ${akaNetto > shiroNetto ? 'AKA' : 'SHIRO'} (HANTEI).`, "figyelem");
                 }
             }
             adatokMentese();
@@ -1333,11 +1360,12 @@ async function ellenorizKataSelejtezoEsTop6Donto(categoryId, tatamiId) {
         })).sort(TatamiMaster.kataSorrendHasonlito);
 
         let top6 = rangsor.slice(0, 6);
+        let dontoRajtSorrend = [...top6].reverse();
         const tatamiMeccsei = frissMeccsek.filter(m => m.tatamiId === tatamiId);
         let kovetkezoSorszam = tatamiMeccsei.length > 0 ? Math.max(...tatamiMeccsei.map(m => m.matchOrder)) + 1 : 1;
 
         let ujDontoMeccsIdk = [];
-        for (let t of top6) {
+        for (let t of dontoRajtSorrend) {
             const res = await TatamiMaster.apiSend('Matches', 'POST', {
                 categoryId: categoryId,
                 tatamiId: tatamiId,
@@ -1355,7 +1383,7 @@ async function ellenorizKataSelejtezoEsTop6Donto(categoryId, tatamiId) {
 
         TatamiMaster.megjelolKataDontoMeccsek(ujDontoMeccsIdk);
         await TatamiMaster.rendezTatamiMenetrend(tatamiId);
-        TatamiMaster.toast(`A Kata selejtező véget ért! A legjobb ${top6.length} versenyző (Top 6) bekerült a korosztályos Döntőbe!`);
+        TatamiMaster.toast(`A Kata selejtező véget ért! A Top ${top6.length} fordított sorrendben (6. → 1.) bekerült a Döntőbe!`);
     } else {
         TatamiMaster.toast("Kata pontszám rögzítve!");
     }
