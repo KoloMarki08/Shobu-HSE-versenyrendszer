@@ -26,8 +26,19 @@ window.onload = function() {
         }, 220);
     });
 
-    // Biztonsági háttérfrissítés 4 másodpercenként arra az esetre is, ha offline hálózaton szakadozna a Wi-Fi
-    setInterval(audienceAdatokBetoltese, 4000);
+    // Biztonsági háttérfrissítés 5 másodpercenként csak akkor, ha megszakadt az élő SSE kapcsolat és látható a fül
+    setInterval(() => {
+        if (!TatamiMaster._liveConnected && document.visibilityState !== 'hidden') {
+            audienceAdatokBetoltese();
+        }
+    }, 5000);
+
+    // Azonnali frissítés, amikor a néző / edző visszatér a fülre vagy feloldja a telefonját
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            audienceAdatokBetoltese();
+        }
+    });
 };
 
 function lekerKovetettVersenyzoIdk() {
@@ -220,7 +231,41 @@ function ellenorizEdzoiMod() {
     }
 }
 
-async function audienceAdatokBetoltese() {
+let _audAktivBetoltes = null;
+let _audKovetkezoKell = false;
+let _audKovetkezoBetoltes = null;
+
+function audienceAdatokBetoltese() {
+    if (_audAktivBetoltes) {
+        _audKovetkezoKell = true;
+        return _audKovetkezoBetoltes;
+    }
+
+    let resolveKovetkezo;
+    _audKovetkezoBetoltes = new Promise((resolve) => {
+        resolveKovetkezo = resolve;
+    });
+
+    const futtas = async () => {
+        try {
+            do {
+                _audKovetkezoKell = false;
+                await _audienceAdatokBetolteseBelso();
+            } while (_audKovetkezoKell);
+        } finally {
+            _audAktivBetoltes = null;
+            _audKovetkezoKell = false;
+            const resFn = resolveKovetkezo;
+            _audKovetkezoBetoltes = null;
+            resFn();
+        }
+    };
+
+    _audAktivBetoltes = futtas();
+    return _audAktivBetoltes;
+}
+
+async function _audienceAdatokBetolteseBelso() {
     try {
         const vers = await TatamiMaster.apiGet('Tournaments');
         audVersenyek = Array.isArray(vers) ? vers : [];

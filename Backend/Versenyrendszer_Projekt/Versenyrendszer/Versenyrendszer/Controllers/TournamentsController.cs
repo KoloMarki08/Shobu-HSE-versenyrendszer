@@ -26,7 +26,7 @@ namespace Versenyrendszer.Controllers
         {
             try
             {
-                return await _context.Tournaments.ToListAsync();
+                return await _context.Tournaments.AsNoTracking().ToListAsync();
             }
             catch (Exception ex)
             {

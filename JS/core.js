@@ -49,6 +49,8 @@ const TatamiMaster = {
     _liveVersion: 0,
     _liveDataVersion: 0,
     _liveConnected: false,
+    _apiGetInFlight: {},
+    _visibilitySyncBound: false,
 
     WIN_TYPES: {
         'IPPON':   { kod: 'IPPON',   rovid: 'IPP', cimke: 'Egyből Ippon',                        pont: 3 },
@@ -352,10 +354,23 @@ const TatamiMaster = {
 
         // 3. Könnyűsúlyú biztonsági ellenőrzés arra az esetre, ha a Wi-Fi ideiglenesen bontaná az EventSource kapcsolatot
         setInterval(() => {
-            if (!this._liveConnected) {
+            if (!this._liveConnected && document.visibilityState !== 'hidden') {
                 this.szinkronizalLiveSnapshotCsendben();
             }
         }, 2000);
+
+        // 4. Visszatéréskor (fülváltás / telefon feloldás) azonnali szinkronizáció és SSE újracsatlakozás
+        if (!this._visibilitySyncBound && typeof document !== 'undefined') {
+            this._visibilitySyncBound = true;
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    this.szinkronizalLiveSnapshotCsendben();
+                    if (!this._liveConnected) {
+                        this._csatlakozzLiveStreamhez();
+                    }
+                }
+            });
+        }
     },
 
     _alkalmazBejovoSnapshot: function(snap) {
@@ -2686,15 +2701,29 @@ const TatamiMaster = {
     apiGet: async function(vegpont, opciok = null) {
         try {
             const token = this.lekerAuthToken();
-            const res = token
-                ? await fetch(this.API_URL + '/' + vegpont, { headers: this.epitsAuthHeaders() })
-                : await fetch(this.API_URL + '/' + vegpont);
-            if (!res.ok) {
-                console.warn(`API GET hiba (${vegpont}): HTTP ${res.status}`);
+            const flightKey = (token ? '1:' : '0:') + vegpont;
+            let rawPromise = this._apiGetInFlight[flightKey];
+            if (!rawPromise) {
+                rawPromise = (async () => {
+                    const res = token
+                        ? await fetch(this.API_URL + '/' + vegpont, { headers: this.epitsAuthHeaders() })
+                        : await fetch(this.API_URL + '/' + vegpont);
+                    if (!res.ok) {
+                        return { ok: false, status: res.status, text: '' };
+                    }
+                    const text = await res.text();
+                    return { ok: true, status: res.status, text };
+                })().finally(() => {
+                    delete this._apiGetInFlight[flightKey];
+                });
+                this._apiGetInFlight[flightKey] = rawPromise;
+            }
+            const raw = await rawPromise;
+            if (!raw.ok) {
+                console.warn(`API GET hiba (${vegpont}): HTTP ${raw.status}`);
                 return [];
             }
-            const text = await res.text();
-            const adatok = text ? JSON.parse(text) : [];
+            const adatok = raw.text ? JSON.parse(raw.text) : [];
             if (!Array.isArray(adatok)) return adatok;
 
             const alapVegpont = vegpont.split('/')[0];

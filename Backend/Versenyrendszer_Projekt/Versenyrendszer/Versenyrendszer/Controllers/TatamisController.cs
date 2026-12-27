@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Versenyrendszer.Models;
 
@@ -19,7 +19,7 @@ namespace Versenyrendszer.Controllers
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Tatami>>> GetTatamis()
         {
-            return await _context.Tatamis.ToListAsync();
+            return await _context.Tatamis.AsNoTracking().ToListAsync();
         }
 
         [HttpPost]

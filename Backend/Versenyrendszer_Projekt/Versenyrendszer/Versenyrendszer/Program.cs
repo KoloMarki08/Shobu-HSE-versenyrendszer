@@ -42,6 +42,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 builder.Services.AddControllers();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<LiveArenaStateService>();
+builder.Services.AddSingleton<PublicReadCacheService>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddSingleton<EmailService>();
 builder.Services.AddSingleton<WebAuthnService>();
@@ -219,6 +220,20 @@ app.Use(async (context, next) =>
 
     if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) && method != "OPTIONS")
     {
+        if (string.Equals(method, "GET", StringComparison.Ordinal) &&
+            !context.Request.QueryString.HasValue &&
+            PublicReadCacheService.TryResolvePublicTableKey(path, out var publicCacheKey))
+        {
+            var readCache = context.RequestServices.GetRequiredService<PublicReadCacheService>();
+            var jsonBytes = await readCache.GetJsonBytesAsync(publicCacheKey, context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            context.Response.Headers["Cache-Control"] = "no-store";
+            context.Response.ContentLength = jsonBytes.Length;
+            await context.Response.Body.WriteAsync(jsonBytes, context.RequestAborted);
+            return;
+        }
+
         var authService = context.RequestServices.GetRequiredService<AuthService>();
         var db = context.RequestServices.GetRequiredService<AppDbContext>();
         var caller = await authService.ValidateRequestAsync(context, db);
@@ -329,11 +344,26 @@ app.Use(async (context, next) =>
     }
 
     // 3. Automatikus élő szinkronizációs értesítés adatváltozáskor (POST / PUT / DELETE)
+    bool isStateMutatingMethod = method == "POST" || method == "PUT" || method == "DELETE";
+    PublicReadCacheService? readCacheForMutation = null;
+    if (isStateMutatingMethod &&
+        path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&
+        !path.Equals("/api/LiveArena/tatami", StringComparison.OrdinalIgnoreCase))
+    {
+        readCacheForMutation = context.RequestServices.GetRequiredService<PublicReadCacheService>();
+        context.Response.OnStarting(() =>
+        {
+            readCacheForMutation.InvalidateAll();
+            return Task.CompletedTask;
+        });
+    }
+
     try
     {
         await next();
+        readCacheForMutation?.InvalidateAll();
 
-        if ((method == "POST" || method == "PUT" || method == "DELETE") &&
+        if (isStateMutatingMethod &&
             context.Response.StatusCode >= 200 && context.Response.StatusCode < 400)
         {
             if (path.StartsWith("/api/", StringComparison.OrdinalIgnoreCase) &&

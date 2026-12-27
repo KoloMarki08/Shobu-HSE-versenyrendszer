@@ -10,15 +10,25 @@ using Versenyrendszer.Hubs;
 
 namespace Versenyrendszer.Services
 {
-    public class LiveArenaStateService
+    public class LiveArenaStateService : IDisposable
     {
+        private const int DataChangeDebounceMs = 300;
+        private const int DataChangeMaxWaitMs = 1500;
+
         private readonly object _sync = new();
+        private readonly object _diskSync = new();
         private readonly string _storageFilePath;
         private readonly IHubContext<LiveArenaHub> _hubContext;
+        private readonly Timer _dataChangeTimer;
 
         private long _version = 1;
         private long _dataVersion = 1;
         private string? _latestTatamiKey = null;
+        private long _firstPendingDataChangeTick = 0;
+        private string? _pendingDataChangeSource = null;
+        private long _lastSavedVersion = 0;
+        private int _persistWorkerRunning = 0;
+        private int _disposed = 0;
 
         // Kulcs: tatami azonosító (pl. "1", "2", "3" vagy "default")
         private readonly Dictionary<string, JsonObject> _tatamiStates = new(StringComparer.OrdinalIgnoreCase);
@@ -35,6 +45,7 @@ namespace Versenyrendszer.Services
             var appDataDir = Path.Combine(env.ContentRootPath, "App_Data");
             Directory.CreateDirectory(appDataDir);
             _storageFilePath = Path.Combine(appDataDir, "live_arena_state.json");
+            _dataChangeTimer = new Timer(OnDataChangeTimerElapsed, null, Timeout.Infinite, Timeout.Infinite);
             LoadPersistedState();
         }
 
@@ -74,9 +85,9 @@ namespace Versenyrendszer.Services
             }
         }
 
-        private void SavePersistedStateLocked()
+        private (long Version, JsonObject RootSnapshot) CapturePersistedRootSnapshot()
         {
-            try
+            lock (_sync)
             {
                 var root = new JsonObject
                 {
@@ -91,16 +102,80 @@ namespace Versenyrendszer.Services
                 }
                 root["tatamik"] = tatamikObj;
 
-                var tmpPath = _storageFilePath + ".tmp";
-                File.WriteAllText(tmpPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
-                AuthService.TryRestrictFilePermissions(tmpPath);
-                File.Move(tmpPath, _storageFilePath, overwrite: true);
-                AuthService.TryRestrictFilePermissions(_storageFilePath);
+                return (_version, root);
             }
-            catch (Exception ex)
+        }
+
+        private bool FlushPersistStateSync()
+        {
+            var (ver, root) = CapturePersistedRootSnapshot();
+            lock (_diskSync)
             {
-                Console.WriteLine("[LiveArenaState] Állapot mentési figyelmeztetés: " + ex.Message);
+                if (ver < Interlocked.Read(ref _lastSavedVersion)) return true;
+                try
+                {
+                    var tmpPath = _storageFilePath + ".tmp";
+                    File.WriteAllText(tmpPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = false }));
+                    AuthService.TryRestrictFilePermissions(tmpPath);
+                    File.Move(tmpPath, _storageFilePath, overwrite: true);
+                    AuthService.TryRestrictFilePermissions(_storageFilePath);
+                    Interlocked.Exchange(ref _lastSavedVersion, ver);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("[LiveArenaState] Állapot mentési figyelmeztetés: " + ex.Message);
+                    return false;
+                }
             }
+        }
+
+        private void SchedulePersistState()
+        {
+            if (Interlocked.CompareExchange(ref _persistWorkerRunning, 1, 0) != 0)
+            {
+                return;
+            }
+
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        bool ok = FlushPersistStateSync();
+                        if (!ok) break;
+                        long curVer;
+                        lock (_sync)
+                        {
+                            curVer = _version;
+                        }
+                        if (curVer <= Interlocked.Read(ref _lastSavedVersion))
+                        {
+                            break;
+                        }
+                    }
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _persistWorkerRunning, 0);
+                    if (CurrentVersion > Interlocked.Read(ref _lastSavedVersion) &&
+                        Interlocked.CompareExchange(ref _persistWorkerRunning, 1, 0) == 0)
+                    {
+                        _ = Task.Run(() =>
+                        {
+                            try
+                            {
+                                FlushPersistStateSync();
+                            }
+                            finally
+                            {
+                                Interlocked.Exchange(ref _persistWorkerRunning, 0);
+                            }
+                        });
+                    }
+                }
+            });
         }
 
         public long CurrentVersion
@@ -277,8 +352,9 @@ namespace Versenyrendszer.Services
                 _version++;
                 ver = _version;
                 updatedCopy = existingMap.DeepClone().AsObject();
-                SavePersistedStateLocked();
             }
+
+            SchedulePersistState();
 
             var evt = new JsonObject
             {
@@ -389,8 +465,9 @@ namespace Versenyrendszer.Services
                 _version++;
                 ver = _version;
                 updatedValueCopy = _sharedState[key]?.DeepClone();
-                SavePersistedStateLocked();
             }
+
+            SchedulePersistState();
 
             if (string.Equals(key, "tatamiKlubSablonok_v1", StringComparison.Ordinal))
             {
@@ -430,16 +507,74 @@ namespace Versenyrendszer.Services
 
         public void NotifyDatabaseChanged(string sourcePath)
         {
-            long ver;
-            long dVer;
+            long ver = 0;
+            long dVer = 0;
+            string? src = null;
+            bool flushImmediately = false;
+
             lock (_sync)
             {
                 _version++;
                 _dataVersion++;
-                ver = _version;
-                dVer = _dataVersion;
+                _pendingDataChangeSource = sourcePath;
+
+                long nowTick = Environment.TickCount64;
+                if (_firstPendingDataChangeTick == 0)
+                {
+                    _firstPendingDataChangeTick = nowTick;
+                }
+
+                long elapsed = nowTick - _firstPendingDataChangeTick;
+                if (elapsed >= DataChangeMaxWaitMs)
+                {
+                    ver = _version;
+                    dVer = _dataVersion;
+                    src = _pendingDataChangeSource;
+                    _firstPendingDataChangeTick = 0;
+                    _pendingDataChangeSource = null;
+                    if (_disposed == 0)
+                    {
+                        _dataChangeTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                    }
+                    flushImmediately = true;
+                }
+                else if (_disposed == 0)
+                {
+                    int delay = (int)Math.Min(DataChangeDebounceMs, DataChangeMaxWaitMs - elapsed);
+                    _dataChangeTimer.Change(delay, Timeout.Infinite);
+                }
             }
 
+            if (flushImmediately)
+            {
+                BroadcastDataChanged(ver, dVer, src ?? sourcePath);
+            }
+        }
+
+        private void OnDataChangeTimerElapsed(object? _)
+        {
+            long ver;
+            long dVer;
+            string src;
+
+            lock (_sync)
+            {
+                if (_disposed != 0 || _firstPendingDataChangeTick == 0)
+                {
+                    return;
+                }
+                ver = _version;
+                dVer = _dataVersion;
+                src = _pendingDataChangeSource ?? "batch";
+                _firstPendingDataChangeTick = 0;
+                _pendingDataChangeSource = null;
+            }
+
+            BroadcastDataChanged(ver, dVer, src);
+        }
+
+        private void BroadcastDataChanged(long ver, long dVer, string sourcePath)
+        {
             var evt = new JsonObject
             {
                 ["type"] = "data_changed",
@@ -466,12 +601,19 @@ namespace Versenyrendszer.Services
                     _sharedState["tatamiKlubSablonok_v1"] = preservedRoster;
                 }
                 _latestTatamiKey = null;
+                _firstPendingDataChangeTick = 0;
+                _pendingDataChangeSource = null;
+                if (_disposed == 0)
+                {
+                    _dataChangeTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                }
                 _version++;
                 _dataVersion++;
                 ver = _version;
                 dVer = _dataVersion;
-                SavePersistedStateLocked();
             }
+
+            FlushPersistStateSync();
 
             var evt = new JsonObject
             {
@@ -481,6 +623,21 @@ namespace Versenyrendszer.Services
             };
 
             BroadcastEvent("reset_all", evt);
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed != 0) return;
+                _disposed = 1;
+                _firstPendingDataChangeTick = 0;
+                _pendingDataChangeSource = null;
+                _dataChangeTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                _dataChangeTimer.Dispose();
+            }
+
+            FlushPersistStateSync();
         }
 
         public (Guid ClientId, ChannelReader<string> Reader) SubscribeSse()

@@ -180,7 +180,41 @@ function frissitNevezesZarolasUI() {
 
 let osszesVersenyStatCache = { competitors: [], categories: [], matches: [] };
 
-async function mindenAdatFrissitese() {
+let _adminAktivFrissites = null;
+let _adminKovetkezoKell = false;
+let _adminKovetkezoFrissites = null;
+
+function mindenAdatFrissitese() {
+    if (_adminAktivFrissites) {
+        _adminKovetkezoKell = true;
+        return _adminKovetkezoFrissites;
+    }
+
+    let resolveKovetkezo;
+    _adminKovetkezoFrissites = new Promise((resolve) => {
+        resolveKovetkezo = resolve;
+    });
+
+    const futtas = async () => {
+        try {
+            do {
+                _adminKovetkezoKell = false;
+                await _mindenAdatFrissiteseBelso();
+            } while (_adminKovetkezoKell);
+        } finally {
+            _adminAktivFrissites = null;
+            _adminKovetkezoKell = false;
+            const resFn = resolveKovetkezo;
+            _adminKovetkezoFrissites = null;
+            resFn();
+        }
+    };
+
+    _adminAktivFrissites = futtas();
+    return _adminAktivFrissites;
+}
+
+async function _mindenAdatFrissiteseBelso() {
     try {
         // 1. Először a versenyek listáját kérjük le, hogy az aktív verseny ID biztosan érvényes legyen
         const vers = await TatamiMaster.apiGet('Tournaments');

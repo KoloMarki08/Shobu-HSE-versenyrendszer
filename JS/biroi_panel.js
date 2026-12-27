@@ -51,10 +51,14 @@ window.onload = async function() {
     adatokMentese();
 
     // Ha az Admin egy másik gépen új sorsolást készít vagy meccset módosít, és épp nem fut az óra, frissítjük a listát
-    TatamiMaster.on('liveAdatValtozott', async () => {
-        if (!idozitoInterval && !mentesFolyamatban) {
-            await biroiAdatokFrissitese(true);
-        }
+    let biroiLiveFrissitesTimer = null;
+    TatamiMaster.on('liveAdatValtozott', () => {
+        if (biroiLiveFrissitesTimer) clearTimeout(biroiLiveFrissitesTimer);
+        biroiLiveFrissitesTimer = setTimeout(async () => {
+            if (!idozitoInterval && !mentesFolyamatban) {
+                await biroiAdatokFrissitese(true);
+            }
+        }, 250);
     });
 };
 
