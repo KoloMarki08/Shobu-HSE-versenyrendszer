@@ -2490,13 +2490,13 @@ const TatamiMaster = {
                     </div>
                 </div>
                 <nav class="tm-legal-footer-nav" aria-label="Jogi tájékoztatók">
-                    <a href="${rootPrefix}jogi.html?v=20261228_v4#impresszum" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('impresszum', event); }">Impresszum</a>
+                    <a href="${rootPrefix}jogi.html?v=20261228_v5#impresszum" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('impresszum', event); }">Impresszum</a>
                     <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
-                    <a href="${rootPrefix}jogi.html?v=20261228_v4#adatkezeles" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('adatkezeles', event); }">Adatkezelési tájékoztató</a>
+                    <a href="${rootPrefix}jogi.html?v=20261228_v5#adatkezeles" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('adatkezeles', event); }">Adatkezelési tájékoztató</a>
                     <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
-                    <a href="${rootPrefix}jogi.html?v=20261228_v4#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti (Cookie) tájékoztató</a>
+                    <a href="${rootPrefix}jogi.html?v=20261228_v5#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti (Cookie) tájékoztató</a>
                     <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
-                    <a href="${rootPrefix}jogi.html?v=20261228_v4#aszf" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('aszf', event); }">Felhasználási feltételek</a>
+                    <a href="${rootPrefix}jogi.html?v=20261228_v5#aszf" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('aszf', event); }">Felhasználási feltételek</a>
                 </nav>
             `;
             document.body.appendChild(footer);
@@ -2544,7 +2544,7 @@ const TatamiMaster = {
         bar.innerHTML = `
             <div class="tm-cookie-banner-text">
                 ${this.icon('shield', 18)}
-                <span>A tatamimaster.hu a biztonságos működéshez és bejelentkezéshez elengedhetetlen sütiket (cookie-kat) és hCaptcha védelmet használ. Részletek a <a href="${rootPrefix}jogi.html?v=20261228_v4#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti tájékoztatóban</a>.</span>
+                <span>A tatamimaster.hu a biztonságos működéshez és bejelentkezéshez elengedhetetlen sütiket (cookie-kat) és hCaptcha védelmet használ. Részletek a <a href="${rootPrefix}jogi.html?v=20261228_v5#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti tájékoztatóban</a>.</span>
             </div>
             <button type="button" class="tm-cookie-accept-btn" onclick="TatamiMaster.acceptCookieNotice()">Rendben</button>
         `;
