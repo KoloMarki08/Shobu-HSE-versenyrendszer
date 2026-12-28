@@ -2474,7 +2474,7 @@ const TatamiMaster = {
                                 A TATAMI MASTER&trade; név, a Kanku-Tatami Oktogon embléma és a szoftveres felület szerzői jogi védelem (1999. évi LXXVI. tv.) alatt áll.
                             </div>
                             <div style="font-size: 0.76rem; color: #3F3F46; margin-top: 3px;">
-                                Főprojekt tervező és rendszerfejlesztő: <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a> &bull; Design és arculati megvalósítás: <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kovács Péter</a> &bull; Szerverüzemeltetés és tárhely: <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
+                                Üzemeltető: <strong>Vácrátóti Harcművészeti Sportegyesület</strong> &bull; Főprojekt tervező és rendszerfejlesztő: <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a> &bull; Design és arculati megvalósítás: <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kovács Péter</a> &bull; Szerverüzemeltetés és tárhely: <a href="https://szerverem.hu/" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
                             </div>
                         </div>
                     </div>
@@ -2658,9 +2658,10 @@ const TatamiMaster = {
 
                 <div style="background:#FAF8F5;border:1px solid #E4E0D7;border-radius:10px;padding:14px;margin-bottom:18px;font-size:0.84rem;color:#3F3F46;line-height:1.55;">
                     <strong style="color:#18181B;display:block;margin-bottom:4px;">5. Projekt Alkotói és Üzemeltetési Háttér:</strong>
+                    &bull; <strong>Üzemeltető:</strong> Vácrátóti Harcművészeti Sportegyesület<br>
                     &bull; <strong>Főprojekt tervező és rendszerfejlesztő:</strong> <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a><br>
                     &bull; <strong>Design és arculati megvalósítás:</strong> <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kovács Péter</a><br>
-                    &bull; <strong>Szerverüzemeltetés és infrastruktúra:</strong> <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
+                    &bull; <strong>Szerverüzemeltetés és infrastruktúra:</strong> <a href="https://szerverem.hu/" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
