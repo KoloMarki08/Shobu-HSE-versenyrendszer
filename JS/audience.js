@@ -75,6 +75,45 @@ function toggleVersenyzoKovetes(compId) {
 let aktivMikorKuzdokKlub = '';
 let coachKatManualOverride = false;
 let audKlubNevekCache = [];
+let coachPublicityConsentAccepted = false;
+
+function beallitCoachNyilvanossagNyilatkozat(checked) {
+    coachPublicityConsentAccepted = Boolean(checked);
+    document.querySelectorAll('.coach-publicity-consent-cb').forEach(cb => {
+        cb.checked = coachPublicityConsentAccepted;
+    });
+    if (coachPublicityConsentAccepted) {
+        document.querySelectorAll('.coach-publicity-consent-box').forEach(box => {
+            box.classList.remove('error');
+        });
+    }
+    frissitCoachNyilvanossagGombok();
+}
+
+function frissitCoachNyilvanossagGombok() {
+    const lezarva = TatamiMaster.isNevezesLezarva();
+    const engedelyezett = !lezarva && coachPublicityConsentAccepted;
+    const tip = lezarva
+        ? 'A nevezés lezárult.'
+        : (coachPublicityConsentAccepted
+            ? ''
+            : 'A nevezéshez pipáld be a fenti versenyzői (16 év alattiaknál szülői/törvényes képviselői) nyilvánossági nyilatkozatot!');
+    ['btnCoachSablonNevez', 'btnCoachUjVersenyzoNevez', 'btnCoachTeamKataNevez', 'btnCoachMeglevoNevez'].forEach(id => {
+        const btn = document.getElementById(id);
+        if (!btn) return;
+        btn.disabled = !engedelyezett;
+        btn.title = tip;
+    });
+}
+
+function ellenorizCoachNyilvanossagNyilatkozat() {
+    if (coachPublicityConsentAccepted) return true;
+    document.querySelectorAll('.coach-publicity-consent-box').forEach(box => {
+        box.classList.add('error');
+    });
+    TatamiMaster.toast('A nevezéshez kötelező bepipálni a versenyzői (16 év alatti kiskorúak esetén a törvényes képviselői/szülői) nyilvánossági hozzájárulási nyilatkozatot!', 'figyelem');
+    return false;
+}
 
 function toggleEdzoiNevezesPanelBody() {
     const body = document.getElementById('edzoiNevezesPanelBody');
@@ -157,6 +196,7 @@ function frissitEdzoiNevezesZarolasUI() {
                 btn.disabled = lezarva;
             });
         }
+        frissitCoachNyilvanossagGombok();
     }
 }
 
@@ -1014,6 +1054,8 @@ async function coachUjVersenyzoEsNevezes() {
         return;
     }
 
+    if (!ellenorizCoachNyilvanossagNyilatkozat()) return;
+
     const nev = document.getElementById('coachUjNev').value.trim();
     const klub = document.getElementById('coachUjKlub').value.trim();
     const ov = document.getElementById('coachUjOv').value.trim();
@@ -1056,7 +1098,8 @@ async function coachUjVersenyzoEsNevezes() {
         weight: suly,
         birthYear: szulEv,
         birthDate: szulDatum,
-        gender: nem
+        gender: nem,
+        publicityConsentAccepted: coachPublicityConsentAccepted
     });
 
     if (compRes.ok) {
@@ -1065,7 +1108,8 @@ async function coachUjVersenyzoEsNevezes() {
         for (let katId of kijeloltKatIdk) {
             await TatamiMaster.apiSend('Registrations', 'POST', {
                 competitorId: mentettVersenyzo.id,
-                categoryId: katId
+                categoryId: katId,
+                publicityConsentAccepted: coachPublicityConsentAccepted
             });
         }
 
@@ -1118,6 +1162,8 @@ async function coachTeamKataNevezes() {
         return;
     }
 
+    if (!ellenorizCoachNyilvanossagNyilatkozat()) return;
+
     const csapatNev = document.getElementById('teamKataCsapatNev').value.trim();
     const tag1Id = parseInt(document.getElementById('teamTag1Select').value);
     const tag2Id = parseInt(document.getElementById('teamTag2Select').value);
@@ -1146,14 +1192,16 @@ async function coachTeamKataNevezes() {
         club: klubNev,
         belt: "TEAM KATA",
         weight: 0,
-        birthYear: tagObjektumok[0]?.birthYear || 2008
+        birthYear: tagObjektumok[0]?.birthYear || 2008,
+        publicityConsentAccepted: coachPublicityConsentAccepted
     });
 
     if (compRes.ok) {
         const mentettCsapat = await compRes.json();
         await TatamiMaster.apiSend('Registrations', 'POST', {
             competitorId: mentettCsapat.id,
-            categoryId: katId
+            categoryId: katId,
+            publicityConsentAccepted: coachPublicityConsentAccepted
         });
 
         TatamiMaster.toast(`"${teljesCsapatMegnevezes}" benevezve!`);
@@ -1169,6 +1217,8 @@ async function coachMeglevoNevezes() {
         TatamiMaster.toast("A nevezés lezárult! Új nevezés már nem adható le.", "hiba");
         return;
     }
+
+    if (!ellenorizCoachNyilvanossagNyilatkozat()) return;
 
     const versId = parseInt(document.getElementById('coachMeglevoVersenyzoSelect').value);
     const katId = parseInt(document.getElementById('coachMasikKategoriaSelect').value);
@@ -1186,7 +1236,8 @@ async function coachMeglevoNevezes() {
 
     const res = await TatamiMaster.apiSend('Registrations', 'POST', {
         competitorId: versId,
-        categoryId: katId
+        categoryId: katId,
+        publicityConsentAccepted: coachPublicityConsentAccepted
     });
 
     if (res.ok) {
@@ -1942,6 +1993,12 @@ function renderCoachCsapatSablon() {
 
     const kijeloltDb = sablonLista.filter(m => m.selected !== false).length;
     html += `</tbody></table></div>
+        <div id="coachPublicityConsentBox_sablon" class="tm-legal-consent-box coach-publicity-consent-box">
+            <label class="tm-legal-consent-label" for="coachPublicityConsent_sablon">
+                <input type="checkbox" id="coachPublicityConsent_sablon" class="coach-publicity-consent-cb" ${coachPublicityConsentAccepted ? 'checked' : ''} required onchange="beallitCoachNyilvanossagNyilatkozat(this.checked)">
+                <span>Kijelentem, hogy az általam nevezett versenyzők (16 év alatti kiskorúak esetén a törvényes képviselőik/szüleik) előzetesen hozzájárultak ahhoz, hogy nevük, egyesületük, kategóriájuk és versenyeredményeik nyilvánosan megjelenjenek a tatamimaster.hu élő közvetítési és ágrajz felületén. <span class="req">*</span></span>
+            </label>
+        </div>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
             <span style="font-size:0.82rem;color:#52525B;font-weight:700;">
                 Sablonban szereplő karatékák: <strong>${sablonLista.length} fő</strong> (Nevezésre kijelölve: <strong>${kijeloltDb} fő</strong>)
@@ -1950,13 +2007,14 @@ function renderCoachCsapatSablon() {
                 <button type="button" class="btn btn-outline-blue" style="padding:9px 16px;font-size:0.84rem;font-weight:700;" onclick="mentCsapatSablonModositasok()">
                     ${TatamiMaster.icon('save', 15)} Fejlődő adatok (Öv és Súly) Mentése
                 </button>
-                <button type="button" class="btn btn-outline-green" style="padding:10px 20px;font-size:0.9rem;font-weight:800;" onclick="nevezKijeloltekCsapatSablonbol()">
+                <button type="button" id="btnCoachSablonNevez" class="btn btn-outline-green" style="padding:10px 20px;font-size:0.9rem;font-weight:800;" onclick="nevezKijeloltekCsapatSablonbol()" ${coachPublicityConsentAccepted ? '' : 'disabled'}>
                     ${TatamiMaster.icon('check', 16)} Kijelölt Versenyzők (${kijeloltDb} fő) Benevezése a Sablonból (1 Kattintással)
                 </button>
             </div>
         </div>`;
 
     cont.innerHTML = html;
+    frissitCoachNyilvanossagGombok();
 }
 
 function hozzadTagCsapatSablonhoz() {
@@ -2120,6 +2178,8 @@ async function nevezKijeloltekCsapatSablonbol() {
         return;
     }
 
+    if (!ellenorizCoachNyilvanossagNyilatkozat()) return;
+
     const klub = lekerCoachSablonKlub();
     const lista = TatamiMaster.lekerKlubCsapatSablon(klub);
     const kijeloltek = lista.filter(m => m.selected !== false);
@@ -2147,7 +2207,8 @@ async function nevezKijeloltekCsapatSablonbol() {
                 weight: m.weight || 50,
                 birthYear: m.birthYear || 2010,
                 birthDate: m.birthDate || '',
-                gender: m.gender || 'Férfi'
+                gender: m.gender || 'Férfi',
+                publicityConsentAccepted: coachPublicityConsentAccepted
             });
             if (compRes && compRes.ok) {
                 versObj = await compRes.json();
@@ -2196,7 +2257,8 @@ async function nevezKijeloltekCsapatSablonbol() {
             if (!marBenne) {
                 const regRes = await TatamiMaster.apiSend('Registrations', 'POST', {
                     competitorId: versObj.id,
-                    categoryId: katId
+                    categoryId: katId,
+                    publicityConsentAccepted: coachPublicityConsentAccepted
                 });
                 if (regRes && regRes.ok) {
                     ujNevezesDb++;

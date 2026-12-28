@@ -21,6 +21,7 @@ namespace Versenyrendszer.Controllers
             public int? Placement { get; set; }
             public int? Score { get; set; }
             public bool IsSeeded { get; set; }
+            public bool PublicityConsentAccepted { get; set; }
         }
 
         public RegistrationsController(AppDbContext context, LiveArenaStateService liveState)
@@ -88,6 +89,10 @@ namespace Versenyrendszer.Controllers
                 if (await IsRegistrationClosedForTournamentAsync(tournId))
                 {
                     return StatusCode(StatusCodes.Status403Forbidden, new { error = "A nevezés erre a versenyre már lezárult!" });
+                }
+                if (!dto.PublicityConsentAccepted)
+                {
+                    return BadRequest(new { error = "A nevezéshez kötelező a versenyzői (16 év alatti kiskorúak esetén szülői/törvényes képviselői) nyilvánossági nyilatkozat elfogadása!" });
                 }
             }
 

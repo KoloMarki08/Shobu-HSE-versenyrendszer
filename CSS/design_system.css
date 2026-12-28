@@ -128,10 +128,16 @@ code, pre, .timer-digits, .timer-display {
 .tm-legal-footer {
     max-width: 1280px;
     margin: 28px auto 18px auto;
-    padding: 16px 24px;
+    padding: 18px 24px 16px 24px;
     border-top: 1px solid var(--border-color);
     color: var(--mono-600);
     font-size: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.tm-legal-footer-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -143,6 +149,37 @@ code, pre, .timer-digits, .timer-display {
     display: flex;
     align-items: center;
     gap: 10px;
+}
+
+.tm-legal-footer-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+    font-size: 0.78rem;
+}
+
+.tm-legal-footer-nav a {
+    color: var(--mono-700);
+    text-decoration: none;
+    font-weight: 700;
+    transition: color 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.tm-legal-footer-nav a:hover {
+    color: var(--kyokushin-red);
+    text-decoration: underline;
+}
+
+.tm-legal-footer-sep {
+    color: var(--border-strong);
+    user-select: none;
 }
 
 .tm-legal-badge-btn {
@@ -164,6 +201,305 @@ code, pre, .timer-digits, .timer-display {
     border-color: var(--mono-900);
     background: var(--bg-cream-alt);
     transform: translateY(-1px);
+}
+
+/* --- GDPR & JOGI HOZZÁJÁRULÁS CHECKBOX DOBOZOK --- */
+.tm-legal-consent-box {
+    background: #FAF8F5;
+    border: 1.5px solid #CFC9BC;
+    border-radius: 9px;
+    padding: 12px 14px;
+    margin: 14px 0;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.tm-legal-consent-box:hover {
+    border-color: #18181B;
+}
+
+.tm-legal-consent-box.error {
+    border-color: #990000;
+    background: #FAF5F5;
+}
+
+.tm-legal-consent-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: #18181B;
+    font-weight: 600;
+    margin: 0;
+}
+
+.tm-legal-consent-label input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    margin-top: 2px;
+    accent-color: #18181B;
+    cursor: pointer;
+}
+
+.tm-legal-consent-label a {
+    color: #990000;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.tm-legal-consent-label a:hover {
+    color: #7A0000;
+}
+
+.tm-legal-consent-label .req {
+    color: #990000;
+    font-weight: 800;
+}
+
+/* --- SÜTI (COOKIE) TÁJÉKOZTATÓ SÁV --- */
+.tm-cookie-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 960px;
+    background: rgba(24, 24, 27, 0.96);
+    color: #FAF8F5;
+    border: 1px solid #3F3F46;
+    border-radius: 12px;
+    padding: 13px 18px;
+    box-shadow: 0 14px 36px rgba(9, 9, 11, 0.34);
+    z-index: 9800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    backdrop-filter: blur(8px);
+}
+
+.tm-cookie-banner-text {
+    font-size: 0.85rem;
+    line-height: 1.48;
+    color: #E4E0D7;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.tm-cookie-banner-text a {
+    color: #FAF8F5;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.tm-cookie-banner-text a:hover {
+    color: #FCA5A5;
+}
+
+.tm-cookie-accept-btn {
+    background: #FAF8F5;
+    color: #18181B;
+    border: 1.5px solid #FAF8F5;
+    border-radius: 8px;
+    padding: 8px 18px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.16s ease;
+}
+
+.tm-cookie-accept-btn:hover {
+    background: #E4E0D7;
+    border-color: #E4E0D7;
+    transform: translateY(-1px);
+}
+
+/* --- JOGI ALOLDALAK (IMPRESSZUM, ADATKEZELÉS, SÜTI, ÁSZF) --- */
+.tm-legal-page-main {
+    max-width: 920px;
+    width: 100%;
+    margin: 28px auto 12px auto;
+    padding: 0 20px 24px 20px;
+    flex: 1;
+}
+
+.tm-legal-doc-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 18px;
+}
+
+.tm-legal-doc-nav a,
+.tm-legal-doc-nav button.tm-legal-tab-btn {
+    padding: 8px 15px;
+    border-radius: 8px;
+    border: 1.5px solid #CFC9BC;
+    background: #FFFFFF;
+    color: #27272A;
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.tm-legal-doc-nav a:hover,
+.tm-legal-doc-nav button.tm-legal-tab-btn:hover {
+    border-color: #18181B;
+    background: #F3F0EA;
+    transform: translateY(-1px);
+}
+
+.tm-legal-doc-nav a.active,
+.tm-legal-doc-nav button.tm-legal-tab-btn.active {
+    background: #18181B;
+    color: #FAF8F5;
+    border-color: #18181B;
+    box-shadow: 0 4px 12px rgba(24, 24, 27, 0.16);
+}
+
+.tm-legal-panel-footer {
+    margin-top: 26px;
+    padding-top: 16px;
+    border-top: 1px solid #E4E0D7;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.tm-legal-doc-card {
+    background: #FFFFFF;
+    border: 1px solid #E4E0D7;
+    border-radius: 14px;
+    padding: 32px 34px;
+    box-shadow: 0 6px 22px rgba(24, 24, 27, 0.05);
+    color: #18181B;
+    line-height: 1.68;
+}
+
+.tm-legal-doc-header {
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    border-bottom: 2px solid #18181B;
+}
+
+.tm-legal-doc-kicker {
+    display: inline-block;
+    background: #990000;
+    color: #FAF8F5;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 3px 10px;
+    border-radius: 5px;
+    margin-bottom: 10px;
+}
+
+.tm-legal-doc-header h2 {
+    margin: 0 0 6px 0;
+    font-size: 1.65rem;
+    color: #18181B;
+    line-height: 1.25;
+}
+
+.tm-legal-doc-meta {
+    font-size: 0.86rem;
+    color: #52525B;
+    font-weight: 600;
+}
+
+.tm-legal-doc-card h3 {
+    margin: 26px 0 10px 0;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #E4E0D7;
+    font-size: 1.15rem;
+    color: #18181B;
+}
+
+.tm-legal-doc-card h4 {
+    margin: 18px 0 8px 0;
+    font-size: 1rem;
+    color: #18181B;
+}
+
+.tm-legal-doc-card p {
+    margin: 0 0 12px 0;
+    color: #27272A;
+    font-size: 0.95rem;
+}
+
+.tm-legal-doc-card ul {
+    margin: 6px 0 14px 20px;
+    color: #27272A;
+    font-size: 0.95rem;
+}
+
+.tm-legal-doc-card li {
+    margin-bottom: 6px;
+}
+
+.tm-legal-doc-card a {
+    color: #990000;
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.tm-legal-info-box {
+    background: #FAF8F5;
+    border: 1px solid #E4E0D7;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 12px 0 16px 0;
+}
+
+.tm-legal-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px 18px;
+}
+
+.tm-legal-info-row {
+    font-size: 0.92rem;
+    color: #27272A;
+}
+
+.tm-legal-info-row strong {
+    display: block;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #52525B;
+    margin-bottom: 2px;
+}
+
+.tm-legal-placeholder {
+    background: #FEF3C7;
+    color: #92400E;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    border: 1px dashed #D97706;
+}
+
+@media print {
+    #tmCookieNotice,
+    .tm-cookie-banner,
+    .tm-legal-doc-nav {
+        display: none !important;
+    }
 }
 
 /* --- KONTÉNEREK & KÁRTYÁK --- */
@@ -272,6 +608,13 @@ code, pre, .timer-digits, .timer-display {
 .btn:focus-visible {
     outline: none;
     box-shadow: 0 0 0 3.5px rgba(24, 24, 27, 0.16);
+}
+
+.btn:disabled, button.btn:disabled {
+    opacity: 0.52 !important;
+    cursor: not-allowed !important;
+    transform: none !important;
+    box-shadow: none !important;
 }
 
 .btn-outline {
@@ -2918,17 +3261,40 @@ html, body {
         max-width: none !important;
     }
 
-    /* Lábléc mobilon */
+    /* Lábléc és süti sáv mobilon */
     .tm-legal-footer {
         padding: 16px 12px;
         margin-top: 28px;
     }
 
+    .tm-legal-footer-top,
     .tm-legal-footer-inner {
         flex-direction: column;
         text-align: center;
         justify-content: center;
         gap: 10px;
+    }
+
+    .tm-legal-footer-brand {
+        flex-direction: column;
+        text-align: center;
+    }
+
+    .tm-cookie-banner {
+        flex-direction: column;
+        align-items: stretch;
+        bottom: 10px;
+        width: calc(100% - 20px);
+        padding: 12px 14px;
+        gap: 10px;
+    }
+
+    .tm-cookie-accept-btn {
+        width: 100%;
+    }
+
+    .tm-legal-doc-card {
+        padding: 20px 16px;
     }
 }
 

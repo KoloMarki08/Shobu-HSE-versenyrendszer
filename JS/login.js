@@ -22,6 +22,7 @@ const hcaptchaAllapot = {
 window.addEventListener('DOMContentLoaded', function() {
     initSzulDatumMezok();
     initHCaptchaMotor();
+    frissitRegisztracioGombAllapot();
 
     const passkeyWrap = document.getElementById('passkeyLoginWrapper');
     if (passkeyWrap && typeof TatamiMaster !== 'undefined' && !TatamiMaster.isWebAuthnSupported()) {
@@ -33,6 +34,22 @@ window.addEventListener('DOMContentLoaded', function() {
         form.onsubmit = regisztracioKuldese;
     }
 });
+
+function frissitRegisztracioGombAllapot() {
+    const cb = document.getElementById('regLegalConsent');
+    const btn = document.getElementById('btnCoachRegSubmit');
+    const box = document.getElementById('regLegalConsentBox');
+    const accepted = Boolean(cb && cb.checked);
+    if (btn) {
+        btn.disabled = !accepted;
+        btn.title = accepted
+            ? ''
+            : 'A beküldéshez pipáld be az Adatkezelési tájékoztató és a Felhasználási feltételek elfogadását!';
+    }
+    if (box && accepted) {
+        box.classList.remove('error');
+    }
+}
 
 function initHCaptchaMotor() {
     window.addEventListener('pointermove', () => {
@@ -340,6 +357,20 @@ async function regisztracioKuldese(event) {
         return;
     }
 
+    const legalConsentCb = document.getElementById('regLegalConsent');
+    const legalConsentBox = document.getElementById('regLegalConsentBox');
+    const acceptedLegalTerms = Boolean(legalConsentCb && legalConsentCb.checked);
+    if (!acceptedLegalTerms) {
+        if (legalConsentBox) legalConsentBox.classList.add('error');
+        if (legalConsentCb) legalConsentCb.focus();
+        if (errDiv) {
+            errDiv.innerHTML = `${TatamiMaster.icon('alert', 16)} A regisztrációhoz kötelező az Adatkezelési tájékoztató megismerése és a Felhasználási feltételek elfogadása!`;
+            errDiv.style.display = 'block';
+        }
+        return;
+    }
+    if (legalConsentBox) legalConsentBox.classList.remove('error');
+
     const rawUsername = (document.getElementById('regUsername')?.value || '').trim();
     const email = document.getElementById('regEmail').value.trim();
     const username = rawUsername || email;
@@ -351,10 +382,11 @@ async function regisztracioKuldese(event) {
     const country = document.getElementById('regCountry').value;
     const degree = document.getElementById('regDegree').value;
     const ikoMembership = document.getElementById('regIkoMembership').value.trim();
-    const sex = document.getElementById('regSex').value;
-    const dobYear = document.getElementById('regDobYear').value;
-    const dobMonth = document.getElementById('regDobMonth').value;
-    const dobDay = document.getElementById('regDobDay').value;
+    const sex = (document.getElementById('regSex')?.value || '').trim();
+    const dobYear = (document.getElementById('regDobYear')?.value || '').trim();
+    const dobMonth = (document.getElementById('regDobMonth')?.value || '').trim();
+    const dobDay = (document.getElementById('regDobDay')?.value || '').trim();
+    const dateOfBirth = (dobYear && dobMonth && dobDay) ? `${dobYear}-${dobMonth}-${dobDay}` : '';
     const pass = document.getElementById('regPassword').value;
     const confirmPass = document.getElementById('regConfirmPassword').value;
 
@@ -402,7 +434,8 @@ async function regisztracioKuldese(event) {
         degree: degree,
         ikoMembership: ikoMembership,
         sex: sex,
-        dateOfBirth: `${dobYear}-${dobMonth}-${dobDay}`,
+        dateOfBirth: dateOfBirth,
+        acceptedLegalTerms: acceptedLegalTerms,
         passwordHash: jelszoHash,
         hcaptchaVerified: true,
         approvalStatus: 'PENDING',
@@ -428,6 +461,7 @@ async function regisztracioKuldese(event) {
                 country: country,
                 degree: degree,
                 ikoMembership: ikoMembership,
+                acceptedLegalTerms: acceptedLegalTerms,
                 captchaToken: (hcaptchaAllapot.register && hcaptchaAllapot.register.token) || '',
                 honeypot: lekerHoneypotErtek('register')
             })
@@ -471,6 +505,7 @@ async function regisztracioKuldese(event) {
         initSzulDatumMezok();
         frissitJelszoErossegMero();
         resetHCaptcha('register');
+        frissitRegisztracioGombAllapot();
         valtsAuthFul('login');
 
         const loginUserInp = document.getElementById('loginUsername');

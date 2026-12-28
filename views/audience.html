@@ -9,8 +9,8 @@
     <title>TATAMI MASTER™ - Élő Követés, „Mikor küzdök?” &amp; Edzői Felület</title>
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
     <link rel="shortcut icon" type="image/svg+xml" href="../favicon.svg">
-    <link rel="stylesheet" href="../CSS/stlye.css?v=20261219_v2">
-    <link rel="stylesheet" href="../CSS/design_system.css?v=20261219_v2">
+    <link rel="stylesheet" href="../CSS/stlye.css?v=20261228_v2">
+    <link rel="stylesheet" href="../CSS/design_system.css?v=20261228_v2">
 </head>
 <body>
     <header class="top-header" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; flex-wrap: wrap; gap: 10px;">
@@ -221,7 +221,14 @@
                     </div>
                     <div id="coachUjKategoriaCheckboxes" class="kat-checkbox-grid"></div>
 
-                    <button class="btn btn-outline-green" style="padding: 10px 20px;" onclick="coachUjVersenyzoEsNevezes()">
+                    <div id="coachPublicityConsentBox_egyeni" class="tm-legal-consent-box coach-publicity-consent-box">
+                        <label class="tm-legal-consent-label" for="coachPublicityConsent_egyeni">
+                            <input type="checkbox" id="coachPublicityConsent_egyeni" class="coach-publicity-consent-cb" required onchange="beallitCoachNyilvanossagNyilatkozat(this.checked)">
+                            <span>Kijelentem, hogy az általam nevezett versenyzők (16 év alatti kiskorúak esetén a törvényes képviselőik/szüleik) előzetesen hozzájárultak ahhoz, hogy nevük, egyesületük, kategóriájuk és versenyeredményeik nyilvánosan megjelenjenek a tatamimaster.hu élő közvetítési és ágrajz felületén. <span class="req">*</span></span>
+                        </label>
+                    </div>
+
+                    <button id="btnCoachUjVersenyzoNevez" class="btn btn-outline-green" style="padding: 10px 20px;" onclick="coachUjVersenyzoEsNevezes()" disabled>
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         Versenyző Felvétele &amp; Benevezése a kijelölt kategóriákba
                     </button>
@@ -233,13 +240,19 @@
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                         Csapat Kata nevezés
                     </strong>
+                    <div id="coachPublicityConsentBox_csapat" class="tm-legal-consent-box coach-publicity-consent-box" style="margin-top: 4px; margin-bottom: 12px;">
+                        <label class="tm-legal-consent-label" for="coachPublicityConsent_csapat">
+                            <input type="checkbox" id="coachPublicityConsent_csapat" class="coach-publicity-consent-cb" required onchange="beallitCoachNyilvanossagNyilatkozat(this.checked)">
+                            <span>Kijelentem, hogy az általam nevezett versenyzők (16 év alatti kiskorúak esetén a törvényes képviselőik/szüleik) előzetesen hozzájárultak ahhoz, hogy nevük, egyesületük, kategóriájuk és versenyeredményeik nyilvánosan megjelenjenek a tatamimaster.hu élő közvetítési és ágrajz felületén. <span class="req">*</span></span>
+                        </label>
+                    </div>
                     <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                         <input type="text" id="teamKataCsapatNev" placeholder="Csapatnév (pl. Shobu HSE - A csapat)" class="input-field" style="min-width: 220px;">
                         <select id="teamTag1Select" class="input-field" style="min-width: 160px;"></select>
                         <select id="teamTag2Select" class="input-field" style="min-width: 160px;"></select>
                         <select id="teamTag3Select" class="input-field" style="min-width: 160px;"></select>
                         <select id="teamKataKategoriaSelect" class="input-field" style="min-width: 200px;"></select>
-                        <button class="btn btn-outline-blue" style="padding: 10px 18px;" onclick="coachTeamKataNevezes()">
+                        <button id="btnCoachTeamKataNevez" class="btn btn-outline-blue" style="padding: 10px 18px;" onclick="coachTeamKataNevezes()" disabled>
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
                             Csapat Benevezése
                         </button>
@@ -254,7 +267,7 @@
                     </strong>
                     <select id="coachMeglevoVersenyzoSelect" class="input-field" style="min-width: 220px;"></select>
                     <select id="coachMasikKategoriaSelect" class="input-field" style="min-width: 220px;"></select>
-                    <button class="btn btn-outline-blue" onclick="coachMeglevoNevezes()">
+                    <button id="btnCoachMeglevoNevez" class="btn btn-outline-blue" onclick="coachMeglevoNevezes()" disabled>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                         Benevezés
                     </button>
@@ -343,8 +356,8 @@
         </details>
     </main>
 
-    <script src="../JS/core.js?v=20261227_v1"></script>
+    <script src="../JS/core.js?v=20261228_v2"></script>
     <script src="../JS/auth.js?v=20261227_v1"></script>
-    <script src="../JS/audience.js?v=20261227_v1"></script>
+    <script src="../JS/audience.js?v=20261228_v1"></script>
 </body>
 </html>

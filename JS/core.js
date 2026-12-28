@@ -2424,7 +2424,7 @@ const TatamiMaster = {
             const link = document.createElement('link');
             link.id = 'tmDesignSystemCss';
             link.rel = 'stylesheet';
-            link.href = prefix + 'design_system.css?v=20261124_v2';
+            link.href = prefix + 'design_system.css?v=20261228_v2';
             document.head.appendChild(link);
         }
 
@@ -2449,7 +2449,7 @@ const TatamiMaster = {
             }
             const emEl = headerH1.querySelector('em');
             if (emEl && !emEl.innerHTML.includes('™')) {
-                emEl.innerHTML = `TATAMI MASTER<sup class="tm-trademark" title="TATAMI MASTER™ – Védjegyoltalom alatt álló márkanév és logó">™</sup>`;
+                emEl.innerHTML = `TATAMI MASTER<sup class="tm-trademark" title="TATAMI MASTER™ – Szerzői jogi védelem alatt álló márkanév és embléma">™</sup>`;
             }
         }
 
@@ -2463,33 +2463,92 @@ const TatamiMaster = {
             footer.id = 'tmLegalFooter';
             footer.className = 'tm-legal-footer';
             footer.innerHTML = `
-                <div class="tm-legal-footer-brand">
-                    ${this.brandLogoSvg(24)}
-                    <div>
-                        <div style="font-weight: 700; color: #18181B;">
-                            &copy; 2026 TATAMI MASTER<sup style="font-size:0.7em;">&trade;</sup> &bull; Shobu HSE Kyokushin Karate Versenyrendszer. Minden jog fenntartva.
-                        </div>
-                        <div style="font-size: 0.78rem; color: #3F3F46; margin-top: 2px;">
-                            Főprojekt tervező és rendszerfejlesztő: <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a> &bull; Design és arculati megvalósítás: <strong>Kovács Péter</strong> &bull; Szerverüzemeltetés és tárhely: <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
-                        </div>
-                        <div style="font-size: 0.74rem; color: #71717A; margin-top: 2px;">
-                            A „TATAMI MASTER&trade;” név, a Kanku-Tatami Oktogon embléma és a szoftveres felület védjegyoltalom (&trade;) és szerzői jogi védelem (&copy;) alatt áll (1999. évi LXXVI. tv. &amp; 1997. évi XI. tv.).
+                <div class="tm-legal-footer-top">
+                    <div class="tm-legal-footer-brand">
+                        ${this.brandLogoSvg(24)}
+                        <div>
+                            <div style="font-weight: 700; color: #18181B;">
+                                &copy; 2026 TATAMI MASTER<sup style="font-size:0.7em;">&trade;</sup> – Shobu HSE Kyokushin Karate Versenyrendszer. Minden jog fenntartva.
+                            </div>
+                            <div style="font-size: 0.75rem; color: #52525B; margin-top: 2px;">
+                                A TATAMI MASTER&trade; név, a Kanku-Tatami Oktogon embléma és a szoftveres felület szerzői jogi védelem (1999. évi LXXVI. tv.) alatt áll.
+                            </div>
+                            <div style="font-size: 0.76rem; color: #3F3F46; margin-top: 3px;">
+                                Főprojekt tervező és rendszerfejlesztő: <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a> &bull; Design és arculati megvalósítás: <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kovács Péter</a> &bull; Szerverüzemeltetés és tárhely: <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
+                            </div>
                         </div>
                     </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <a href="${rootPrefix}logo.svg" download="TATAMI_MASTER_Official_Logo.svg" class="tm-legal-badge-btn" style="text-decoration:none;">
+                            ${this.icon('image', 13)}
+                            <span>Hivatalos Logó (SVG)</span>
+                        </a>
+                        <button type="button" class="tm-legal-badge-btn" onclick="TatamiMaster.mutatVedjegyNyilatkozat('${rootPrefix}')">
+                            ${this.icon('shield-check', 14)}
+                            <span>Védjegy &amp; Oltalmi Adatlap (&trade; / &copy;)</span>
+                        </button>
+                    </div>
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <a href="${rootPrefix}logo.svg" download="TATAMI_MASTER_Official_Logo.svg" class="tm-legal-badge-btn" style="text-decoration:none;">
-                        ${this.icon('image', 13)}
-                        <span>Hivatalos Logó (SVG)</span>
-                    </a>
-                    <button type="button" class="tm-legal-badge-btn" onclick="TatamiMaster.mutatVedjegyNyilatkozat('${rootPrefix}')">
-                        ${this.icon('shield-check', 14)}
-                        <span>Védjegy &amp; Oltalmi Adatlap (&trade; / &copy;)</span>
-                    </button>
-                </div>
+                <nav class="tm-legal-footer-nav" aria-label="Jogi tájékoztatók">
+                    <a href="${rootPrefix}jogi.html#impresszum" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('impresszum', event); }">Impresszum</a>
+                    <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
+                    <a href="${rootPrefix}jogi.html#adatkezeles" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('adatkezeles', event); }">Adatkezelési tájékoztató</a>
+                    <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
+                    <a href="${rootPrefix}jogi.html#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti (Cookie) tájékoztató</a>
+                    <span class="tm-legal-footer-sep" aria-hidden="true">|</span>
+                    <a href="${rootPrefix}jogi.html#aszf" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('aszf', event); }">Felhasználási feltételek</a>
+                </nav>
             `;
             document.body.appendChild(footer);
         }
+
+        this.injectCookieNotice(rootPrefix);
+    },
+
+    isCookieNoticeAccepted: function() {
+        try {
+            const raw = localStorage.getItem('cookie_notice_accepted');
+            if (!raw) return false;
+            if (raw === 'true' || raw === '1') return true;
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.accepted) {
+                if (!parsed.expiresAt || Number(parsed.expiresAt) > Date.now()) {
+                    return true;
+                }
+                localStorage.removeItem('cookie_notice_accepted');
+            }
+        } catch (e) {}
+        return false;
+    },
+
+    acceptCookieNotice: function() {
+        try {
+            const oneYearMs = 365 * 24 * 60 * 60 * 1000;
+            localStorage.setItem('cookie_notice_accepted', JSON.stringify({
+                accepted: true,
+                timestamp: Date.now(),
+                expiresAt: Date.now() + oneYearMs
+            }));
+        } catch (e) {}
+        const el = document.getElementById('tmCookieNotice');
+        if (el) el.remove();
+    },
+
+    injectCookieNotice: function(rootPrefix = '') {
+        if (this.isCookieNoticeAccepted() || document.getElementById('tmCookieNotice')) return;
+        const bar = document.createElement('div');
+        bar.id = 'tmCookieNotice';
+        bar.className = 'tm-cookie-banner';
+        bar.setAttribute('role', 'region');
+        bar.setAttribute('aria-label', 'Süti tájékoztató');
+        bar.innerHTML = `
+            <div class="tm-cookie-banner-text">
+                ${this.icon('shield', 18)}
+                <span>A tatamimaster.hu a biztonságos működéshez és bejelentkezéshez elengedhetetlen sütiket (cookie-kat) és hCaptcha védelmet használ. Részletek a <a href="${rootPrefix}jogi.html#suti" onclick="if (typeof window.valtsJogiFul === 'function') { window.valtsJogiFul('suti', event); }">Süti tájékoztatóban</a>.</span>
+            </div>
+            <button type="button" class="tm-cookie-accept-btn" onclick="TatamiMaster.acceptCookieNotice()">Rendben</button>
+        `;
+        document.body.appendChild(bar);
     },
 
     injectSubpageVersenyBar: async function() {
@@ -2565,10 +2624,10 @@ const TatamiMaster = {
                 <div style="background:#FAF8F5;border:1px solid #E4E0D7;border-radius:10px;padding:16px;margin-bottom:16px;font-size:0.88rem;line-height:1.55;">
                     <div style="font-weight:800;margin-bottom:6px;display:flex;align-items:center;gap:6px;">
                         ${this.icon('shield-check', 16)}
-                        <span>1. Védjegyjogi Státusz és Jelöléshasználat (&trade; vs. &reg;)</span>
+                        <span>1. Megjelölés- és Jelöléshasználat (&trade; / &copy;)</span>
                     </div>
                     <p style="margin:0;color:#3F3F46;">
-                        A <strong>TATAMI MASTER&trade;</strong> kombinált (szó- és ábrás) megjelölés jelenleg a <strong>&trade; (Trademark)</strong> jelölést viseli, amely a védjegybejelentés és a lajstromozási eljárás alatt álló, kereskedelmi és szakmai forgalomban használt egyedi megjelölések hivatalos nemzetközi figyelmeztető jelzése. A Szellemi Tulajdon Nemzeti Hivatala (SZTNH) vagy az EUIPO általi végleges lajstromozási okirat kiállítását követően a jelölés <strong>&reg; (Registered Trademark)</strong> szimbólumra váltható.
+                        A <strong>TATAMI MASTER&trade;</strong> név, a Kanku-Tatami Oktogon embléma és a szoftveres felület a szerzői jogról szóló <strong>1999. évi LXXVI. törvény (Szjt.)</strong> alapján szerzői jogi védelem (&copy;) alatt áll. A megjelölés a kereskedelmi és szakmai forgalomban használt egyedi márkanévként viseli a <strong>&trade; (Trademark)</strong> figyelmeztető jelzést.
                     </p>
                 </div>
 
@@ -2600,7 +2659,7 @@ const TatamiMaster = {
                 <div style="background:#FAF8F5;border:1px solid #E4E0D7;border-radius:10px;padding:14px;margin-bottom:18px;font-size:0.84rem;color:#3F3F46;line-height:1.55;">
                     <strong style="color:#18181B;display:block;margin-bottom:4px;">5. Projekt Alkotói és Üzemeltetési Háttér:</strong>
                     &bull; <strong>Főprojekt tervező és rendszerfejlesztő:</strong> <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kolonics Márk</a><br>
-                    &bull; <strong>Design és arculati megvalósítás:</strong> Kovács Péter<br>
+                    &bull; <strong>Design és arculati megvalósítás:</strong> <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer" style="color:#18181B;font-weight:700;text-decoration:underline;">Kovács Péter</a><br>
                     &bull; <strong>Szerverüzemeltetés és infrastruktúra:</strong> <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer" style="color:#990000;font-weight:700;text-decoration:none;">szerverem.hu</a>
                 </div>
 
@@ -4939,5 +4998,11 @@ window.TatamiMaster = TatamiMaster;
 TatamiMaster.initVersenyKontextus();
 TatamiMaster.injectDesignSystem();
 TatamiMaster.ellenorizJogosultsag();
-TatamiMaster.initLiveSync();
+(function() {
+    const p = (window.location.pathname || '').toLowerCase();
+    const isStaticLegalPage = p.endsWith('/jogi.html') || Boolean(document.body && document.body.dataset && document.body.dataset.staticPage === '1');
+    if (!isStaticLegalPage) {
+        TatamiMaster.initLiveSync();
+    }
+})();
 window.alert = function(msg) { TatamiMaster.toast(msg); };

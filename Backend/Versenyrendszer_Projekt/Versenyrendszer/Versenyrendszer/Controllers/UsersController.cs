@@ -43,6 +43,7 @@ namespace Versenyrendszer.Controllers
             public string? Degree { get; set; }
             public string? IkoMembership { get; set; }
             public string? RejectionReason { get; set; }
+            public bool AcceptedLegalTerms { get; set; }
             public string? CaptchaToken { get; set; }
             public string? Honeypot { get; set; }
         }
@@ -277,6 +278,11 @@ namespace Versenyrendszer.Controllers
                 if (!await VerifyExternalHCaptchaIfConfiguredAsync(user.CaptchaToken, ip))
                 {
                     return BadRequest(new { error = "Érvénytelen CAPTCHA ellenőrzés!" });
+                }
+
+                if (!user.AcceptedLegalTerms)
+                {
+                    return BadRequest(new { error = "A regisztrációhoz kötelező az Adatkezelési tájékoztató megismerése és a Felhasználási feltételek elfogadása!" });
                 }
 
                 if (string.IsNullOrEmpty(user.Password) ||

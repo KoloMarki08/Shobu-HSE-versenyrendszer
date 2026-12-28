@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#18181B">
+    <meta name="copyright" content="© 2026 TATAMI MASTER™ – Shobu HSE Kyokushin Karate Versenyrendszer. Minden jog fenntartva.">
+    <meta name="application-name" content="TATAMI MASTER™">
+    <title>TATAMI MASTER™ - Jogi Tájékoztatók (Impresszum, GDPR, Süti, ÁSZF)</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="CSS/stlye.css?v=20261228_v2">
+    <link rel="stylesheet" href="CSS/design_system.css?v=20261228_v2">
+</head>
+<body data-static-page="1">
+
+    <header class="top-header" style="display: flex; justify-content: space-between; align-items: center; padding: 14px 28px; flex-wrap: wrap; gap: 10px;">
+        <h1>
+            <svg class="tm-brand-logo" width="30" height="30" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="TATAMI MASTER™ Hivatalos Embléma">
+                <polygon points="19,2 45,2 62,19 62,45 45,62 19,62 2,45 2,19" fill="#18181B" stroke="#FAF8F5" stroke-width="2.5" stroke-linejoin="round"/>
+                <polygon points="21.5,6.5 42.5,6.5 57.5,21.5 57.5,42.5 42.5,57.5 21.5,57.5 6.5,42.5 6.5,21.5" fill="none" stroke="#FAF8F5" stroke-width="1.2" stroke-opacity="0.45" stroke-linejoin="round"/>
+                <polygon points="32,10.5 51,32 32,53.5 13,32" fill="#18181B" stroke="#FAF8F5" stroke-width="2.3" stroke-linejoin="round"/>
+                <circle cx="32" cy="17.5" r="2.3" fill="#FAF8F5"/>
+                <path d="M20 24.5H44" stroke="#FAF8F5" stroke-width="2.8" stroke-linecap="round"/>
+                <path d="M32 24.5V46" stroke="#FAF8F5" stroke-width="2.8" stroke-linecap="round"/>
+                <path d="M22.5 41.5V29.5L32 37.5L41.5 29.5V41.5" stroke="#FAF8F5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <em>TATAMI MASTER<sup class="tm-trademark" title="TATAMI MASTER™">™</sup></em>
+            <span class="red-text" id="jogiHeaderBadge">JOGI TÁJÉKOZTATÓK</span>
+        </h1>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-outline-blue" onclick="if (window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.origin) === 0) { window.history.back(); } else { window.location.href='views/audience.html'; }">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                Vissza
+            </button>
+            <a href="views/audience.html" class="btn btn-outline">Élő Eredmények</a>
+            <a href="index.html?login=1" class="btn btn-outline">Belépés</a>
+        </div>
+    </header>
+
+    <main class="tm-legal-page-main">
+
+        <!-- JAVASCRIPTES FÜLVÁLASZTÓ GOMBOK -->
+        <nav class="tm-legal-doc-nav" role="tablist" aria-label="Jogi dokumentumok kiválasztása">
+            <button type="button" role="tab" id="jogiTabBtn_impresszum" class="tm-legal-tab-btn" data-tab="impresszum" aria-selected="false" aria-controls="jogiPanel_impresszum" onclick="valtsJogiFul('impresszum')">
+                Impresszum
+            </button>
+            <button type="button" role="tab" id="jogiTabBtn_adatkezeles" class="tm-legal-tab-btn active" data-tab="adatkezeles" aria-selected="true" aria-controls="jogiPanel_adatkezeles" onclick="valtsJogiFul('adatkezeles')">
+                Adatkezelési tájékoztató (GDPR)
+            </button>
+            <button type="button" role="tab" id="jogiTabBtn_suti" class="tm-legal-tab-btn" data-tab="suti" aria-selected="false" aria-controls="jogiPanel_suti" onclick="valtsJogiFul('suti')">
+                Süti (Cookie) tájékoztató
+            </button>
+            <button type="button" role="tab" id="jogiTabBtn_aszf" class="tm-legal-tab-btn" data-tab="aszf" aria-selected="false" aria-controls="jogiPanel_aszf" onclick="valtsJogiFul('aszf')">
+                Felhasználási feltételek
+            </button>
+        </nav>
+
+        <!-- ====================================================================== -->
+        <!-- 1. PANEL: IMPRESSZUM                                                   -->
+        <!-- ====================================================================== -->
+        <article id="jogiPanel_impresszum" class="tm-legal-doc-card tm-legal-panel" role="tabpanel" aria-labelledby="jogiTabBtn_impresszum" style="display: none;">
+            <div class="tm-legal-doc-header">
+                <span class="tm-legal-doc-kicker">Szolgáltatói adatok</span>
+                <h2>Impresszum – TATAMI MASTER™</h2>
+                <div class="tm-legal-doc-meta">Az elektronikus kereskedelmi szolgáltatásokról szóló 2001. évi CVIII. törvény (Eker. tv.) 4. § alapján</div>
+            </div>
+
+            <h3>1. A weboldal üzemeltetője (Szolgáltató)</h3>
+            <div class="tm-legal-info-box">
+                <div class="tm-legal-info-grid">
+                    <div class="tm-legal-info-row">
+                        <strong>Üzemeltető neve</strong>
+                        Shobu HSE <span class="tm-legal-placeholder">[hivatalos teljes egyesületi név]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Székhely</strong>
+                        <span class="tm-legal-placeholder">[ÜZEMELTETŐ PONTOS CÍME]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Nyilvántartási szám</strong>
+                        <span class="tm-legal-placeholder">[BÍRÓSÁGI NYILVÁNTARTÁSI SZÁM]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Adószám</strong>
+                        <span class="tm-legal-placeholder">[ADÓSZÁM]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Képviselő neve</strong>
+                        <span class="tm-legal-placeholder">[KÉPVISELŐ NEVE]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Kapcsolattartási e-mail cím</strong>
+                        <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Weboldal</strong>
+                        <a href="https://tatamimaster.hu">https://tatamimaster.hu</a>
+                    </div>
+                </div>
+            </div>
+
+            <h3>2. Tárhelyszolgáltató adatai</h3>
+            <div class="tm-legal-info-box">
+                <div class="tm-legal-info-grid">
+                    <div class="tm-legal-info-row">
+                        <strong>Tárhelyszolgáltató neve</strong>
+                        V &amp; ZS 98' Kereskedelmi és Szolgáltató Betéti Társaság (V &amp; ZS 98' Bt.)
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Szolgáltatás / Weboldal</strong>
+                        <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer">szerverem.hu</a>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Székhely / Postacím</strong>
+                        4251 Hajdúsámson, Bartók Béla út 21., Magyarország
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Cégjegyzékszám</strong>
+                        09-06-008058 (Debreceni Törvényszék Cégbírósága)
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Adószám / Közösségi adószám</strong>
+                        20208657-2-09 / HU20208657
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>E-mail / Telefon</strong>
+                        <a href="mailto:info@szerverem.hu">info@szerverem.hu</a> &bull; +36 52 999 337
+                    </div>
+                </div>
+            </div>
+
+            <h3>3. Rendszerfejlesztés és arculati megvalósítás</h3>
+            <div class="tm-legal-info-box">
+                <div class="tm-legal-info-grid">
+                    <div class="tm-legal-info-row">
+                        <strong>Rendszerfejlesztés (Főprojekt tervező és fejlesztő)</strong>
+                        <a href="https://www.instagram.com/kolomarki/" target="_blank" rel="noopener noreferrer">Kolonics Márk</a>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Design és arculati megvalósítás</strong>
+                        <a href="https://www.instagram.com/kovacspeti.enpera/" target="_blank" rel="noopener noreferrer">Kovács Péter</a>
+                    </div>
+                </div>
+            </div>
+
+            <h3>4. Szerzői jog és szellemi tulajdon</h3>
+            <p>&copy; 2026 TATAMI MASTER™ – Shobu HSE Kyokushin Karate Versenyrendszer. Minden jog fenntartva. A TATAMI MASTER™ név, a Kanku-Tatami Oktogon embléma és a szoftveres felület szerzői jogi védelem (1999. évi LXXVI. tv.) alatt áll.</p>
+            <p>A weboldalon található szoftveres megoldások, grafikai elemek, emblémák és szöveges tartalmak jogosulatlan másolása, átdolgozása vagy kereskedelmi célú felhasználása tilos.</p>
+
+            <div class="tm-legal-panel-footer">
+                <a href="views/audience.html" class="btn btn-outline-blue">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    Vissza a főoldalra
+                </a>
+                <button type="button" class="btn btn-outline" onclick="valtsJogiFul('adatkezeles')">Adatkezelési tájékoztató &rarr;</button>
+            </div>
+        </article>
+
+        <!-- ====================================================================== -->
+        <!-- 2. PANEL: ADATKEZELÉSI TÁJÉKOZTATÓ (GDPR)                              -->
+        <!-- ====================================================================== -->
+        <article id="jogiPanel_adatkezeles" class="tm-legal-doc-card tm-legal-panel" role="tabpanel" aria-labelledby="jogiTabBtn_adatkezeles">
+            <div class="tm-legal-doc-header">
+                <span class="tm-legal-doc-kicker">GDPR • Adatvédelem</span>
+                <h2>Adatkezelési Tájékoztató – TATAMI MASTER™</h2>
+                <div class="tm-legal-doc-meta">Hatályos: 2026. december 28-tól &bull; Weboldal: <a href="https://tatamimaster.hu">https://tatamimaster.hu</a></div>
+            </div>
+
+            <h3>1. Az Adatkezelő adatai</h3>
+            <div class="tm-legal-info-box">
+                <div class="tm-legal-info-grid">
+                    <div class="tm-legal-info-row">
+                        <strong>Név</strong>
+                        Shobu HSE <span class="tm-legal-placeholder">[vagy a hivatalos üzemeltető teljes neve]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Székhely</strong>
+                        <span class="tm-legal-placeholder">[ÜZEMELTETŐ PONTOS CÍME]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Nyilvántartási szám / Adószám</strong>
+                        <span class="tm-legal-placeholder">[BÍRÓSÁGI NYILVÁNTARTÁSI SZÁM / ADÓSZÁM]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Képviselő neve</strong>
+                        <span class="tm-legal-placeholder">[KÉPVISELŐ NEVE]</span>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>E-mail cím (adatvédelmi megkeresésekhez)</strong>
+                        <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a>
+                    </div>
+                    <div class="tm-legal-info-row">
+                        <strong>Weboldal</strong>
+                        <a href="https://tatamimaster.hu">https://tatamimaster.hu</a>
+                    </div>
+                </div>
+            </div>
+
+            <h3>2. A kezelt személyes adatok köre, célja, jogalapja és időtartama</h3>
+
+            <h4>A) Edzői fiók regisztrációja és bejelentkezés</h4>
+            <ul>
+                <li><strong>Kezelt adatok:</strong> Felhasználónév, e-mail cím, vezetéknév, keresztnév, klub/egyesület neve, övfokozat, opcionális IKO tagsági szám, opcionális nem és születési dátum, titkosított (hash-elt) jelszó, valamint Passkey/WebAuthn publikus kulcs (amennyiben a felhasználó beállítja).</li>
+                <li><strong>Adatkezelés célja:</strong> Edzői fiók létrehozása, a szervezői/főbírói elbírálás (IKO tagság ellenőrzése), a versenyekre történő nevezés biztosítása, valamint automatikus értesítő e-mailek küldése.</li>
+                <li><strong>Jogalap:</strong> Az érintett önkéntes hozzájárulása (GDPR 6. cikk (1) a)), illetve a rendszer használatára irányuló megállapodás teljesítése (GDPR 6. cikk (1) b)).</li>
+                <li><strong>Tárolás időtartama:</strong> A felhasználói fiók törléséig, vagy az érintett törlési kérelmének teljesítéséig.</li>
+            </ul>
+
+            <h4>B) Versenyzők nevezése és nyilvános eredményközlés (Élő követés &amp; Ágrajzok)</h4>
+            <ul>
+                <li><strong>Kezelt adatok:</strong> Versenyző neve, egyesülete/klubja, korosztályi és súlycsoporti kategóriája, sorsolási ágrajzbeli pozíciója, élő mérkőzéspontszámai és végeredménye.</li>
+                <li><strong>Adatkezelés célja:</strong> A Kyokushin Karate versenyek lebonyolítása, sorsolási ágrajzok elkészítése, valós idejű tatami-beosztás és eredményjelzés megjelenítése a nézők és résztvevők számára.</li>
+                <li><strong>Jogalap:</strong> Az érintett (16 év alatti kiskorúak esetén a törvényes képviselő/szülő) hozzájárulása (GDPR 6. cikk (1) a)), valamint a sportrendezvény lebonyolításához fűződő jogos érdek (GDPR 6. cikk (1) f)).</li>
+                <li><strong>Kiskorúak adatainak védelme:</strong> A versenyzők adatait a nevező egyesületek edzői töltik fel a rendszerbe. A nevező edző a nevezés beküldésekor felelőssége tudatában nyilatkozik arról, hogy rendelkezik a versenyzők – 16 év alatti kiskorúak esetén a szülők/törvényes képviselők – előzetes hozzájárulásával az adatok nyilvános (ágrajz, névsor, eredmény) megjelenítéséhez.</li>
+                <li><strong>Tárolás időtartama:</strong> A versenyeredmények sporttörténeti és egyesületi archiválási célból kerülnek megőrzésre, az érintett (vagy szülője) törlési kérelméig.</li>
+            </ul>
+
+            <h4>C) Kapcsolattartás és rendszerbiztonság</h4>
+            <ul>
+                <li><strong>Kezelt adatok:</strong> Az <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a> címre érkező megkeresések adatai, szervernaplók (IP-cím, időbélyeg), hCaptcha ellenőrzési adatok.</li>
+                <li><strong>Jogalap:</strong> Jogos érdek a rendszer biztonságának fenntartásához és a támadások megelőzéséhez (GDPR 6. cikk (1) f)).</li>
+            </ul>
+
+            <h3>3. Adatfeldolgozók (Harmadik felek)</h3>
+            <p>Az Adatkezelő az alábbi adatfeldolgozókat veszi igénybe a rendszer üzemeltetéséhez:</p>
+            <ul>
+                <li><strong>Tárhely- és szerverüzemeltetés:</strong> <a href="https://szerverem.hu" target="_blank" rel="noopener noreferrer">szerverem.hu</a> – V &amp; ZS 98' Kereskedelmi és Szolgáltató Betéti Társaság (V &amp; ZS 98' Bt.), székhely: 4251 Hajdúsámson, Bartók Béla út 21., cégjegyzékszám: 09-06-008058, adószám: 20208657-2-09, e-mail: <a href="mailto:info@szerverem.hu">info@szerverem.hu</a> (szerverinfrastruktúra és adatbázis-tárolás).</li>
+                <li><strong>Bot- és spamvédelem:</strong> Intuition Machines, Inc. (hCaptcha) – Székhely: 2211 Selig Drive, Los Angeles, CA 90028, USA. A hCaptcha az űrlapok védelmében vesz részt; adatvédelmi szabályzata a <a href="https://www.hcaptcha.com/privacy" target="_blank" rel="noopener noreferrer">https://www.hcaptcha.com/privacy</a> oldalon érhető el.</li>
+                <li><strong>Rendszerfejlesztés és technikai karbantartás:</strong> A weboldal fejlesztését és karbantartását végző megbízott fejlesztők (kizárólag hibaelhárítási és üzemeltetési célból).</li>
+            </ul>
+
+            <h3>4. Adatbiztonsági intézkedések</h3>
+            <p>Az Adatkezelő a személyes adatokat biztonságos, HTTPS (SSL/TLS) titkosítással védett kapcsolaton keresztül kezeli. A jelszavak visszafejthetetlen titkosítással (hash) kerülnek tárolásra, a fiókok védelmét pedig modern Passkey (Face ID / ujjlenyomat) hitelesítés és hCaptcha védelem is támogatja.</p>
+
+            <h3>5. Az érintettek jogai</h3>
+            <p>Ön bármikor jogosult az <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a> e-mail címen keresztül kérni:</p>
+            <ul>
+                <li>Tájékoztatást és hozzáférést a kezelt személyes adataihoz;</li>
+                <li>Helyesbítést, ha az adatai pontatlanok;</li>
+                <li>Törlést („elfeledtetéshez való jog”) – különösen kiskorú versenyző nevének a nyilvános névsorból/ágrajzból való eltávolítása esetén;</li>
+                <li>Az adatkezelés korlátozását vagy tiltakozhat a jogos érdeken alapuló adatkezelés ellen.</li>
+            </ul>
+            <p>A kérelmeket az Adatkezelő indokolatlan késedelem nélkül, de legkésőbb 30 napon belül megválaszolja és teljesíti.</p>
+
+            <h3>6. Jogorvoslati lehetőségek</h3>
+            <p>Amennyiben úgy érzi, hogy személyes adatainak kezelése sérti a GDPR előírásait, kérjük, elsőként vegye fel velünk a kapcsolatot az <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a> címen. Ezen túlmenően panasszal élhet a felügyeleti hatóságnál:</p>
+            <div class="tm-legal-info-box">
+                <p style="margin-bottom: 6px;"><strong>Nemzeti Adatvédelmi és Információszabadság Hatóság (NAIH)</strong></p>
+                <p style="margin-bottom: 4px;">Cím: 1055 Budapest, Falk Miksa utca 9-11. (Levelezési cím: 1363 Budapest, Pf. 9.)</p>
+                <p style="margin-bottom: 4px;">Telefon: +36 (1) 391-1400</p>
+                <p style="margin-bottom: 4px;">E-mail: <a href="mailto:ugyfelszolgalat@naih.hu">ugyfelszolgalat@naih.hu</a></p>
+                <p style="margin-bottom: 0;">Weboldal: <a href="https://www.naih.hu" target="_blank" rel="noopener noreferrer">https://www.naih.hu</a></p>
+            </div>
+
+            <div class="tm-legal-panel-footer">
+                <a href="views/audience.html" class="btn btn-outline-blue">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    Vissza a főoldalra
+                </a>
+                <button type="button" class="btn btn-outline" onclick="valtsJogiFul('suti')">Tovább a Süti tájékoztatóhoz &rarr;</button>
+            </div>
+        </article>
+
+        <!-- ====================================================================== -->
+        <!-- 3. PANEL: SÜTI (COOKIE) TÁJÉKOZTATÓ                                    -->
+        <!-- ====================================================================== -->
+        <article id="jogiPanel_suti" class="tm-legal-doc-card tm-legal-panel" role="tabpanel" aria-labelledby="jogiTabBtn_suti" style="display: none;">
+            <div class="tm-legal-doc-header">
+                <span class="tm-legal-doc-kicker">Cookie Policy</span>
+                <h2>Süti (Cookie) Tájékoztató – TATAMI MASTER™</h2>
+                <div class="tm-legal-doc-meta">Hatályos: 2026. december 28-tól</div>
+            </div>
+
+            <h3>1. Mi az a süti (cookie)?</h3>
+            <p>A süti egy kisméretű szöveges fájl, amelyet a tatamimaster.hu weboldal helyez el az Ön számítógépén vagy mobileszközén a weboldal meglátogatásakor. A sütik célja a weboldal biztonságos működésének, a bejelentkezési munkamenet fenntartásának és a visszaélések (botok) elleni védelemnek a biztosítása.</p>
+
+            <h3>2. Milyen sütiket használ a tatamimaster.hu?</h3>
+            <p>Weboldalunk kizárólag a működéshez feltétlenül szükséges (technikai és biztonsági) sütiket használ. Marketing-, hirdetési vagy harmadik fél által végzett profilalkotó sütiket nem alkalmazunk.</p>
+
+            <div style="overflow-x: auto; margin: 14px 0 18px 0;">
+                <table class="data-table" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>Süti neve / Típusa</th>
+                            <th>Szolgáltató</th>
+                            <th>Célja</th>
+                            <th>Élettartam</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Munkamenet-süti (Session ID)</strong></td>
+                            <td>tatamimaster.hu</td>
+                            <td>Az edzői és bírói fiók bejelentkezett állapotának fenntartása az oldalak közötti navigáció során.</td>
+                            <td>A böngésző bezárásáig / kijelentkezésig</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Passkey / WebAuthn munkamenet-adat</strong></td>
+                            <td>tatamimaster.hu</td>
+                            <td>A biometrikus (Face ID / ujjlenyomat) belépés technikai hitelesítése.</td>
+                            <td>A hitelesítés idejéig</td>
+                        </tr>
+                        <tr>
+                            <td><strong>hCaptcha biztonsági sütik</strong></td>
+                            <td>Intuition Machines, Inc. (hCaptcha)</td>
+                            <td>Az űrlapok (bejelentkezés, edzői regisztráció) védelme automatizált botok és spam támadások ellen.</td>
+                            <td>Munkamenet / max. 30 nap</td>
+                        </tr>
+                        <tr>
+                            <td><strong>cookie_notice_accepted (LocalStorage)</strong></td>
+                            <td>tatamimaster.hu</td>
+                            <td>Megjegyzi, hogy Ön már látta és bezárta a süti-tájékoztató sávot.</td>
+                            <td>1 év (vagy törlésig)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <h3>3. Hogyan kezelheti vagy törölheti a sütiket?</h3>
+            <p>Ön a böngészője beállításaiban bármikor törölheti vagy letilthatja a sütiket (pl. Chrome, Firefox, Safari, Edge, Opera beállítások &rarr; Adatvédelem és biztonság).</p>
+            <p>Felhívjuk figyelmét, hogy a feltétlenül szükséges sütik letiltása esetén a bejelentkezés, a regisztráció és az edzői felület használata nem fog megfelelően működni.</p>
+
+            <h3>4. Kapcsolat</h3>
+            <p>A sütik használatával kapcsolatos kérdéseivel forduljon hozzánk bizalommal az <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a> e-mail címen.</p>
+
+            <div class="tm-legal-panel-footer">
+                <a href="views/audience.html" class="btn btn-outline-blue">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    Vissza a főoldalra
+                </a>
+                <button type="button" class="btn btn-outline" onclick="valtsJogiFul('aszf')">Felhasználási feltételek &rarr;</button>
+            </div>
+        </article>
+
+        <!-- ====================================================================== -->
+        <!-- 4. PANEL: FELHASZNÁLÁSI FELTÉTELEK (ÁSZF)                              -->
+        <!-- ====================================================================== -->
+        <article id="jogiPanel_aszf" class="tm-legal-doc-card tm-legal-panel" role="tabpanel" aria-labelledby="jogiTabBtn_aszf" style="display: none;">
+            <div class="tm-legal-doc-header">
+                <span class="tm-legal-doc-kicker">Használati szabályzat</span>
+                <h2>Felhasználási Feltételek – TATAMI MASTER™</h2>
+                <div class="tm-legal-doc-meta">Hatályos: 2026. december 28-tól &bull; Üzemeltető: Shobu HSE (<a href="#impresszum" onclick="valtsJogiFul('impresszum', event)">Impresszum</a>)</div>
+            </div>
+
+            <h3>1. Általános rendelkezések</h3>
+            <p>Jelen Felhasználási feltételek a <strong>https://tatamimaster.hu</strong> weboldal (a továbbiakban: <em>Rendszer</em> vagy <em>TATAMI MASTER™</em>) használatának feltételeit szabályozzák. A weboldal megnyitásával, böngészésével, valamint edzői fiók regisztrációjával a Felhasználó elfogadja a jelen feltételeket.</p>
+            <p>A Rendszer üzemeltetője a <strong>Shobu HSE</strong> (kapcsolat: <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a>, további adatok az <a href="#impresszum" onclick="valtsJogiFul('impresszum', event)">Impresszum</a> fülön).</p>
+
+            <h3>2. A Rendszer célja és jogosultsági szintek</h3>
+            <p>A TATAMI MASTER™ Kyokushin Karate versenyek szervezésére, elektronikus nevezésre, sorsolásra, valós idejű eredményjelzésre és ágrajzok közzétételére szolgáló online sportinformatikai platform.</p>
+            <ul>
+                <li><strong>Nyilvános nézői felület:</strong> Regisztráció nélkül megtekinthető az aktuális tatami-beosztás, az élő eredményjelző, a „Mikor küzdök?” kereső és a kategóriák ágrajza.</li>
+                <li><strong>Edzői fiók (COACH):</strong> A regisztrált és a szervezőség által jóváhagyott egyesületi edzők nevezhetik be saját klubjuk versenyzőit a nyitott versenyekre a nevezési határidő lezárásáig.</li>
+                <li><strong>Bírói és Adminisztrátori felület:</strong> Kizárólag a verseny szervezői és hivatalos bírói számára fenntartott működtetési felület.</li>
+            </ul>
+
+            <h3>3. Edzői regisztráció és fiókbiztonság</h3>
+            <ul>
+                <li>Az edzői regisztráció <strong>szervezői / főbírói elbírálás</strong> (IKO tagság és egyesületi jogosultság ellenőrzése) alá esik. Az Üzemeltető fenntartja a jogot a zárt versenyrendszer szabályainak meg nem felelő regisztrációk elutasítására.</li>
+                <li>A Felhasználó köteles valós egyesületi és kapcsolattartási adatokat megadni, valamint belépési adatait (jelszó, Passkey / kétlépcsős azonosítás) bizalmasan kezelni.</li>
+                <li>Tilos a Rendszer jogosulatlan megkerülése, automatizált terhelése (botok, scraping), más egyesületek adatainak módosítására irányuló kísérlet, illetve bármely biztonsági funkció megkerülése.</li>
+            </ul>
+
+            <h3>4. Versenyzői nevezés és kiskorúak adatainak kezelése</h3>
+            <p>A nevező edző kizárólagos felelősséget vállal a feltöltött versenyzői adatok (név, egyesület, születési dátum, testsúly, övfokozat, választott kategória) pontosságáért.</p>
+            <p>A nevező edző minden egyes nevezés leadásakor köteles nyilatkozni arról, hogy az általa nevezett versenyzők – 16 év alatti kiskorúak esetén a törvényes képviselőik / szüleik – előzetesen hozzájárultak ahhoz, hogy nevük, egyesületük, kategóriájuk és versenyeredményeik nyilvánosan megjelenjenek a tatamimaster.hu élő közvetítési és ágrajz felületén.</p>
+
+            <h3>5. Szellemi tulajdon és szerzői jog</h3>
+            <p>&copy; 2026 TATAMI MASTER™ – Shobu HSE Kyokushin Karate Versenyrendszer. Minden jog fenntartva. A TATAMI MASTER™ név, a Kanku-Tatami Oktogon embléma és a szoftveres felület szerzői jogi védelem (1999. évi LXXVI. tv.) alatt áll. Az Üzemeltető előzetes írásbeli engedélye nélkül tilos a forráskód, az arculati elemek és a logó bármilyen célú másolása vagy újrafelhasználása.</p>
+
+            <h3>6. Felelősségkorlátozás</h3>
+            <p>Az Üzemeltető minden észszerű technikai intézkedést megtesz a Rendszer folyamatos és pontos működéséért, azonban az online felületen megjelenő élő eredmények és várható kezdési időpontok tájékoztató jellegűek. A versenyeken minden esetben a helyszíni hivatalos versenybíróság és főbíró döntése az irányadó.</p>
+
+            <h3>7. Adatvédelem és sütik</h3>
+            <p>A személyes adatok kezeléséről az <a href="#adatkezeles" onclick="valtsJogiFul('adatkezeles', event)">Adatkezelési tájékoztató (GDPR)</a>, a technikai és biztonsági sütik használatáról pedig a <a href="#suti" onclick="valtsJogiFul('suti', event)">Süti (Cookie) tájékoztató</a> nyújt részletes tájékoztatást.</p>
+
+            <h3>8. Kapcsolat és módosítás</h3>
+            <p>Az Üzemeltető jogosult jelen Felhasználási feltételeket egyoldalúan módosítani; a módosítás a weboldalon történő közzététellel lép hatályba. Kérdés vagy észrevétel esetén kérjük, forduljon hozzánk az <a href="mailto:info@tatamimaster.hu">info@tatamimaster.hu</a> e-mail címen.</p>
+
+            <div class="tm-legal-panel-footer">
+                <a href="views/audience.html" class="btn btn-outline-blue">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    Vissza a főoldalra
+                </a>
+                <button type="button" class="btn btn-outline" onclick="valtsJogiFul('impresszum')">Impresszum &rarr;</button>
+            </div>
+        </article>
+
+    </main>
+
+    <script>
+        (function() {
+            const JOGI_FULEK = {
+                impresszum: {
+                    badge: 'IMPRESSZUM',
+                    title: 'TATAMI MASTER™ - Impresszum'
+                },
+                adatkezeles: {
+                    badge: 'ADATKEZELÉS (GDPR)',
+                    title: 'TATAMI MASTER™ - Adatkezelési Tájékoztató (GDPR)'
+                },
+                suti: {
+                    badge: 'SÜTI (COOKIE) TÁJÉKOZTATÓ',
+                    title: 'TATAMI MASTER™ - Süti (Cookie) Tájékoztató'
+                },
+                aszf: {
+                    badge: 'FELHASZNÁLÁSI FELTÉTELEK',
+                    title: 'TATAMI MASTER™ - Felhasználási Feltételek'
+                }
+            };
+
+            function normalizalFulKulcs(nyers) {
+                const s = String(nyers || '').toLowerCase().replace(/^#/, '').trim();
+                if (s === 'impresszum') return 'impresszum';
+                if (s === 'adatkezeles' || s === 'gdpr' || s === 'adatvedelem') return 'adatkezeles';
+                if (s === 'suti' || s === 'cookie' || s === 'suti-tajekoztato') return 'suti';
+                if (s === 'aszf' || s === 'feltetelek' || s === 'felhasznalas') return 'aszf';
+                return 'adatkezeles';
+            }
+
+            window.valtsJogiFul = function(fulKulcs, event, frissitUrl = true) {
+                if (event && typeof event.preventDefault === 'function') {
+                    event.preventDefault();
+                }
+                const aktiv = normalizalFulKulcs(fulKulcs);
+                const meta = JOGI_FULEK[aktiv];
+
+                Object.keys(JOGI_FULEK).forEach(function(k) {
+                    const panel = document.getElementById('jogiPanel_' + k);
+                    const btn = document.getElementById('jogiTabBtn_' + k);
+                    const isCurrent = (k === aktiv);
+                    if (panel) panel.style.display = isCurrent ? 'block' : 'none';
+                    if (btn) {
+                        btn.classList.toggle('active', isCurrent);
+                        btn.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+                    }
+                });
+
+                const badgeEl = document.getElementById('jogiHeaderBadge');
+                if (badgeEl && meta) badgeEl.textContent = meta.badge;
+                if (meta) document.title = meta.title;
+
+                if (frissitUrl && window.location.hash !== '#' + aktiv) {
+                    try {
+                        window.history.replaceState(null, '', '#' + aktiv);
+                    } catch (e) {
+                        window.location.hash = aktiv;
+                    }
+                }
+
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            function inditJogiFulUrlbol() {
+                const params = new URLSearchParams(window.location.search || '');
+                const kulcs = window.location.hash || params.get('lap') || params.get('tab') || 'adatkezeles';
+                window.valtsJogiFul(kulcs, null, false);
+            }
+
+            window.addEventListener('hashchange', function() {
+                window.valtsJogiFul(window.location.hash, null, false);
+            });
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', inditJogiFulUrlbol);
+            } else {
+                inditJogiFulUrlbol();
+            }
+        })();
+    </script>
+    <script src="JS/core.js?v=20261228_v2"></script>
+</body>
+</html>

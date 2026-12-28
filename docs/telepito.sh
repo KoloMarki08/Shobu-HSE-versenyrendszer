@@ -72,7 +72,7 @@ mkdir -p /var/www/tatamimaster/frontend
 mkdir -p /var/www/tatamimaster/backend/App_Data
 
 cp -r "$SCRIPT_DIR/index.html" "$SCRIPT_DIR/views" "$SCRIPT_DIR/CSS" "$SCRIPT_DIR/JS" /var/www/tatamimaster/frontend/
-for f in favicon.svg logo.svg logo.jpg eye-fill.svg eye-slash-fill.svg undo.svg redo.svg undo.png redo.png; do
+for f in jogi.html favicon.svg logo.svg logo.jpg eye-fill.svg eye-slash-fill.svg undo.svg redo.svg undo.png redo.png; do
   if [ -f "$SCRIPT_DIR/$f" ]; then
     cp "$SCRIPT_DIR/$f" /var/www/tatamimaster/frontend/
   fi

@@ -19,8 +19,8 @@
     </script>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg">
-    <link rel="stylesheet" href="CSS/stlye.css?v=20261124_v1">
-    <link rel="stylesheet" href="CSS/design_system.css?v=20261124_v1">
+    <link rel="stylesheet" href="CSS/stlye.css?v=20261228_v2">
+    <link rel="stylesheet" href="CSS/design_system.css?v=20261228_v2">
     <style>
         .auth-tabs {
             display: flex;
@@ -503,24 +503,24 @@
 
                         <div class="reg-grid-2">
                             <div class="reg-group" style="margin-bottom:0;">
-                                <label class="reg-label">Nem (Sex)<span class="req">*</span></label>
-                                <select id="regSex" class="reg-input" required>
+                                <label class="reg-label" for="regSex">Nem (Sex) (Opcionális)</label>
+                                <select id="regSex" class="reg-input">
                                     <option value="">-- Válassz --</option>
                                     <option value="Male">Férfi (Male)</option>
                                     <option value="Female">Nő (Female)</option>
                                 </select>
                             </div>
                             <div class="reg-group" style="margin-bottom:0;">
-                                <label class="reg-label">Születési dátum (Év / Hó / Nap)<span class="req">*</span></label>
+                                <label class="reg-label">Születési dátum (Év / Hó / Nap) (Opcionális)</label>
                                 <div class="dob-row">
                                     <div class="dob-col">
-                                        <select id="regDobYear" class="reg-input" required aria-label="Születési év"></select>
+                                        <select id="regDobYear" class="reg-input" aria-label="Születési év"></select>
                                     </div>
                                     <div class="dob-col">
-                                        <select id="regDobMonth" class="reg-input" required aria-label="Születési hónap"></select>
+                                        <select id="regDobMonth" class="reg-input" aria-label="Születési hónap"></select>
                                     </div>
                                     <div class="dob-col">
-                                        <select id="regDobDay" class="reg-input" required aria-label="Születési nap"></select>
+                                        <select id="regDobDay" class="reg-input" aria-label="Születési nap"></select>
                                     </div>
                                 </div>
                             </div>
@@ -581,9 +581,16 @@
                         </div>
                     </div>
 
+                    <div id="regLegalConsentBox" class="tm-legal-consent-box">
+                        <label class="tm-legal-consent-label" for="regLegalConsent">
+                            <input type="checkbox" id="regLegalConsent" required onchange="frissitRegisztracioGombAllapot()">
+                            <span>Elolvastam és megismertem az <a href="jogi.html#adatkezeles" target="_blank" rel="noopener noreferrer">Adatkezelési tájékoztatót</a>, valamint elfogadom a <a href="jogi.html#aszf" target="_blank" rel="noopener noreferrer">Felhasználási feltételeket</a>. <span class="req">*</span></span>
+                        </label>
+                    </div>
+
                     <div id="regError" style="color: #990000; font-weight: 700; margin-bottom: 14px; display: none; font-size: 0.9rem;"></div>
 
-                    <button type="submit" class="btn btn-outline-green" style="width: 100%; padding: 12px 18px; font-size: 1rem; font-weight: 700;">
+                    <button type="submit" id="btnCoachRegSubmit" class="btn btn-outline-green" style="width: 100%; padding: 12px 18px; font-size: 1rem; font-weight: 700;" disabled title="A beküldéshez pipáld be az Adatkezelési tájékoztató és a Felhasználási feltételek elfogadását!">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
                         <span>Edzői Regisztráció Beküldése Elbírálásra</span>
                     </button>
@@ -593,9 +600,9 @@
         </div>
     </main>
 
-    <script src="JS/core.js?v=20261227_v1"></script>
+    <script src="JS/core.js?v=20261228_v2"></script>
     <script src="JS/jelszomegjelenito.js?v=20261227_v1"></script>
-    <script src="JS/login.js?v=20261227_v1"></script>
+    <script src="JS/login.js?v=20261228_v1"></script>
     <script src="JS/index.js?v=20261227_v1"></script>
 </body>
 </html>

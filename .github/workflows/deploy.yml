@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p ./deploy_pkg/frontend
           cp -r index.html views CSS JS ./deploy_pkg/frontend/
-          for f in favicon.svg logo.svg logo.jpg eye-fill.svg eye-slash-fill.svg undo.svg redo.svg undo.png redo.png; do
+          for f in jogi.html favicon.svg logo.svg logo.jpg eye-fill.svg eye-slash-fill.svg undo.svg redo.svg undo.png redo.png; do
             if [ -f "$f" ]; then
               cp "$f" ./deploy_pkg/frontend/
             fi
